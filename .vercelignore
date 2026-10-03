@@ -1,0 +1,9 @@
+dados/
+debug/
+tests/
+docs/
+scripts/
+.env
+iniciar.bat
+iniciar.sh
+.pytest_cache/

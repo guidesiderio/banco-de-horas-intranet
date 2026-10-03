@@ -14,7 +14,7 @@ Ambiente (Windows; no Linux/macOS troque `.venv/Scripts/python` por `.venv/bin/p
 
 ```
 python -m venv .venv
-.venv/Scripts/python -m pip install -r requirements.txt pytest
+.venv/Scripts/python -m pip install -r requirements-dev.txt
 .venv/Scripts/python -m playwright install chromium
 ```
 
@@ -27,7 +27,13 @@ python -m venv .venv
 .venv/Scripts/python -m banco resumo          tabela de saldos no terminal
 .venv/Scripts/python -m banco importar X.html relê páginas salvas
 .venv/Scripts/python -m banco configurar      grava usuário/senha no cofre do SO (interativo: precisa de terminal real, não funciona via "!")
+.venv/Scripts/python scripts/dev_web.py                SaaS local com banco em memória e intranet simulada (http://localhost:8000)
+.venv/Scripts/python -m banco.armazenamento_pg criar-esquema   cria as tabelas no Neon (DATABASE_URL)
+.venv/Scripts/python -m banco.sandbox criar-snapshot   recria o snapshot da Sandbox (só quando mudar requirements*)
+TEST_DATABASE_URL=... pytest tests/test_armazenamento.py   contrato também contra o Postgres
 ```
+
+Dependências: `requirements.txt` é o que a Vercel instala (sem Playwright); `requirements-worker.txt` acrescenta Playwright e keyring (Sandbox e uso local); `requirements-dev.txt` acrescenta pytest, httpx e uvicorn.
 
 Testes:
 
@@ -43,10 +49,12 @@ Testes:
 Fluxo: `coleta.py` (Playwright) -> `parser.py` (HTML -> dict) -> `dados/meses/AAAA-MM.json` + `dados/html/AAAA-MM.html` -> `calculo.py` (consolidação) -> `servidor.py` (`/api/dados`) -> `dashboard/index.html`.
 
 - `config.py` carrega `.env` da raiz e define `DADOS`/`DEBUG`; credenciais vêm de `INTRANET_USUARIO`/`INTRANET_SENHA` ou do keyring (serviço `banco-de-horas-intranet`).
-- `coleta.py`: login genérico (primeiro campo de texto visível + campo de senha), abre `INTRANET_FREQUENCIA_URL`, escolhe ano/mês nos `<select>` e clica "Buscar". Sempre recoleta o mês atual e o anterior. Em falha, salva `debug/<etapa>.png/.html` e encerra com `SystemExit` (o servidor converte em erro JSON).
+- `coleta.py`: login genérico (primeiro campo de texto visível + campo de senha), abre `INTRANET_FREQUENCIA_URL`, escolhe ano/mês nos `<select>` e clica "Buscar". Sempre recoleta o mês atual e o anterior. `coletar_intranet(usuario, senha, repo, usuario_id, modo, cfg)` serve aos dois modos (local e SaaS); modos `historico`, `recentes`, `tudo`, `pendentes`. Em falha levanta `ErroColeta` (etapa + mensagem) ou `SenhaInvalida`; `debug/<etapa>.png/.html` só com `DEBUG=1`. O `coletar()` local converte em `SystemExit`.
 - O JSON salvo já é a página parseada. Mudou o parser? Os meses salvos só refletem a mudança depois de `coletar --tudo` ou de reprocessar `dados/html/*.html`.
 - `calculo.py` é a regra de negócio; `servidor.py` recalcula a cada requisição, mas carrega o módulo uma vez, então reinicie o `painel` depois de editar Python.
-- `dashboard/index.html` é um arquivo único (HTML+CSS+JS) com Chart.js e a fonte JetBrains Mono vendorizados em `dashboard/vendor/`; não depende de CDN. O botão "Atualizar da intranet" faz `POST /api/atualizar`.
+- `dashboard/index.html` é um arquivo único (HTML+CSS+JS) com Chart.js e a fonte JetBrains Mono vendorizados em `dashboard/vendor/`; não depende de CDN. No modo local (`/api/dados` com `modo_local`) o painel abre direto; no SaaS mostra a tela de entrada, acompanha a coleta e tem Sair e Excluir conta.
+
+SaaS: `app.py` -> `banco/web.py` (FastAPI nas funções da Vercel em `gru1`); Neon via `banco/armazenamento_pg.py` (esquema em `banco/esquema.sql`); `tests/memoria.py` implementa o mesmo contrato em memória. `/api/entrar` e o cron (`/api/cron`, `0 6 * * *` UTC) disparam `banco/sandbox.py`, que cria uma Sandbox em `gru1` a partir de `SNAPSHOT_ID`, envia o pacote `banco` e roda `python -m banco.worker --coleta <id> | --todos`. Senhas cifradas com Fernet (`banco/cifra.py`). Variáveis: `DATABASE_URL`, `CHAVE_CIFRA`, `CHAVE_SESSAO`, `CRON_SECRET`, `SNAPSHOT_ID`, `INTRANET_LOGIN_URL`, `INTRANET_FREQUENCIA_URL`. A intranet responde 403 a acessos de fora do Brasil, por isso nada roda fora de `gru1` e não há região de reserva. "Hoje" é calculado no fuso `America/Fortaleza` (`banco/tempo.py`).
 
 ## Particularidades da intranet real (descobertas na prática)
 

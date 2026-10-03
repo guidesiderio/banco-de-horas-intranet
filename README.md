@@ -56,7 +56,7 @@ do Windows, Keychain no macOS):
 ```
 
 A partir daí, `iniciar.bat` (ou `./iniciar.sh`) coleta os meses e abre o dashboard em
-http://127.0.0.1:8765. O botão "Atualizar da intranet" refaz a coleta sem fechar a página.
+http://127.0.0.1:8765. Para atualizar, rode `python -m banco coletar` e recarregue a página.
 
 ### Outros comandos
 
@@ -79,7 +79,8 @@ python -m banco importar X.html  lê páginas salvas com Ctrl+S no navegador
 
 A ferramenta foi escrita sem acesso à intranet real, então os seletores de login e de
 período são genéricos (campo de senha, selects de ano/mês, botão "Buscar"). Quando algo
-não bate, ela salva `debug/<etapa>.png` e `debug/<etapa>.html` com o estado da página.
+não bate, e `DEBUG=1` está no `.env`, ela salva `debug/<etapa>.png` e `debug/<etapa>.html`
+com o estado da página.
 
 - Rode com `MOSTRAR_NAVEGADOR=1` no `.env` para ver o navegador agindo.
 - Se o login tiver captcha ou exigir outro passo, salve a tela de frequência de cada mês
@@ -89,9 +90,27 @@ não bate, ela salva `debug/<etapa>.png` e `debug/<etapa>.html` com o estado da 
 ## Testes
 
 ```
-pip install pytest
+pip install -r requirements-dev.txt
 python -m pytest -q
 ```
 
 `tests/intranet_simulada.py` imita o login e a tela de frequência para testar a coleta
 de ponta a ponta com o Playwright.
+
+## Versão web
+
+Há também uma versão para vários estagiários, feita para a Vercel. Cada um entra com o
+usuário e a senha da intranet; na primeira entrada o sistema confere a senha e lê todo o
+histórico, e depois atualiza os dados toda madrugada (03:00 no Piauí).
+
+- API FastAPI (`app.py` -> `banco/web.py`) nas funções da Vercel em `gru1` (São Paulo),
+  servindo também o `dashboard/`.
+- Dados em Postgres (Neon). A senha fica cifrada com Fernet; a chave (`CHAVE_CIFRA`) fica
+  só nas variáveis da Vercel.
+- A coleta roda numa Vercel Sandbox em `gru1`, criada a partir de um snapshot com Python,
+  Playwright e Chromium (`banco/sandbox.py`, `banco/worker.py`). A intranet responde 403 a
+  acessos de fora do Brasil, por isso tudo roda em São Paulo.
+- Para testar sem a intranet real: `python scripts/dev_web.py` e abra http://localhost:8000
+  (login `fulano` / `segredo`).
+
+Desenho completo em `docs/superpowers/specs/2026-10-03-saas-vercel-design.md`.
