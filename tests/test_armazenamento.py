@@ -1,0 +1,117 @@
+import os
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from banco.armazenamento import ArquivosMeses, UsuarioJaExiste
+from tests.memoria import Memoria
+
+
+def _postgres():
+    url = os.getenv("TEST_DATABASE_URL")
+    if not url:
+        pytest.skip("TEST_DATABASE_URL não definida")
+    from banco.armazenamento_pg import Postgres
+    arm = Postgres(url)
+    arm.criar_esquema()
+    arm._sql("truncate tentativas, coletas, meses, usuarios restart identity cascade")
+    return arm
+
+
+@pytest.fixture(params=["memoria", "postgres"])
+def arm(request):
+    return Memoria() if request.param == "memoria" else _postgres()
+
+
+def pagina(ano, mes, saldo=0):
+    return {"ano": ano, "mes": mes, "dias": [], "resumo": {"saldo_mes": saldo}}
+
+
+def agora():
+    return datetime.now(timezone.utc)
+
+
+def test_meses_separados_por_usuario_e_substituidos(arm):
+    a = arm.criar_usuario("ana", b"x")
+    b = arm.criar_usuario("bia", b"y")
+    arm.salvar_mes(a.id, pagina(2026, 9, 1), "<html>1</html>")
+    arm.salvar_mes(a.id, pagina(2026, 9, 2), "<html>2</html>")
+    arm.salvar_mes(a.id, pagina(2026, 8), "<html/>")
+    assert [(p["mes"], p["resumo"]["saldo_mes"]) for p in arm.meses(a.id)] == [(8, 0), (9, 2)]
+    assert arm.meses(b.id) == []
+    assert arm.tem_mes(a.id, 2026, 9) and not arm.tem_mes(b.id, 2026, 9)
+    assert arm.ultima_atualizacao(a.id) is not None and arm.ultima_atualizacao(b.id) is None
+
+
+def test_usuario_novo_e_duplicado(arm):
+    u = arm.criar_usuario("ana", b"cifrada")
+    assert (u.situacao, u.senha_cifrada, u.senha_pendente) == ("validando", b"cifrada", None)
+    with pytest.raises(UsuarioJaExiste):
+        arm.criar_usuario("ana", b"outra")
+    assert arm.buscar_usuario("ana").id == u.id
+    assert arm.buscar_usuario("ninguem") is None
+
+
+def test_confirmar_senha_troca_pendente(arm):
+    u = arm.criar_usuario("ana", b"velha")
+    arm.confirmar_senha(u.id)
+    arm.definir_senha_pendente(u.id, b"nova")
+    arm.confirmar_senha(u.id)
+    u = arm.usuario(u.id)
+    assert (u.senha_cifrada, u.senha_pendente, u.situacao) == (b"nova", None, "ativo")
+
+
+def test_usuarios_ativos(arm):
+    a = arm.criar_usuario("ana", b"x")
+    arm.criar_usuario("bia", b"y")
+    arm.confirmar_senha(a.id)
+    assert [u.usuario_intranet for u in arm.usuarios_ativos()] == ["ana"]
+    arm.definir_situacao(a.id, "senha_desatualizada")
+    assert arm.usuarios_ativos() == []
+
+
+def test_apagar_usuario_mantem_coleta_sem_dono(arm):
+    u = arm.criar_usuario("ana", b"x")
+    arm.salvar_mes(u.id, pagina(2026, 9), "<html/>")
+    c = arm.criar_coleta(u.id, "entrada")
+    arm.atualizar_coleta(c.id, "senha_invalida")
+    arm.apagar_usuario(u.id)
+    assert arm.usuario(u.id) is None and arm.meses(u.id) == []
+    c = arm.coleta(c.id)
+    assert (c.estado, c.usuario_id) == ("senha_invalida", None)
+
+
+def test_ciclo_da_coleta(arm):
+    u = arm.criar_usuario("ana", b"x")
+    c = arm.criar_coleta(u.id, "entrada")
+    assert (c.estado, c.fim) == ("pendente", None)
+    arm.atualizar_coleta(c.id, "coletando", progresso="mês 1 de 3")
+    arm.atualizar_coleta(c.id, "coletando")
+    assert arm.coleta(c.id).progresso == "mês 1 de 3"
+    assert arm.coleta_aberta(u.id, "entrada", agora() - timedelta(minutes=10)).id == c.id
+    assert arm.coleta_aberta(u.id, "entrada", agora() + timedelta(minutes=1)) is None
+    arm.atualizar_coleta(c.id, "concluida")
+    assert arm.coleta(c.id).fim is not None
+    assert arm.coleta_aberta(u.id, "entrada", agora() - timedelta(minutes=10)) is None
+
+
+def test_coleta_inexistente_ou_id_invalido(arm):
+    assert arm.coleta("00000000-0000-0000-0000-000000000000") is None
+    assert arm.coleta("nao-e-uuid") is None
+
+
+def test_tentativas(arm):
+    for _ in range(3):
+        arm.registrar_tentativa("ana")
+    arm.registrar_tentativa("bia")
+    assert arm.tentativas_desde("ana", agora() - timedelta(hours=1)) == 3
+    assert arm.tentativas_desde("ana", agora() + timedelta(seconds=5)) == 0
+
+
+def test_arquivos_meses(tmp_path):
+    arq = ArquivosMeses(tmp_path)
+    assert arq.meses(0) == [] and not arq.tem_mes(0, 2026, 9)
+    arq.salvar_mes(0, pagina(2026, 9), "<html/>")
+    assert arq.tem_mes(0, 2026, 9)
+    assert (tmp_path / "html" / "2026-09.html").read_text("utf-8") == "<html/>"
+    assert arq.meses(0)[0]["mes"] == 9
