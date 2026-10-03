@@ -156,6 +156,22 @@ tr.fds td { color: #9a9383; }
 .aviso { display: none; margin-bottom: 28px; border-color: var(--negativo); box-shadow: 4px 4px 0 var(--negativo); }
 .aviso .aba { border-color: var(--negativo); color: var(--negativo); }
 .aviso p { margin: 0; white-space: pre-wrap; }
+[hidden] { display: none !important; }
+.sem-sessao .secao:not(.entrada), .sem-sessao .rodape, .sem-sessao .rodape-conta { display: none; }
+.conta { display: flex; align-items: center; gap: 12px; font-size: 13px; }
+.entrada { max-width: 520px; }
+.form-entrada label { display: block; margin: 0 0 14px; font-size: 13px; font-weight: 700; }
+.form-entrada input {
+  display: block; width: 100%; margin-top: 6px; padding: 10px; font: inherit; font-weight: 400;
+  border: var(--borda); background: #fffdf5; box-shadow: 2px 2px 0 var(--tinta); border-radius: 0;
+}
+.form-entrada input:focus { outline: 2px solid var(--mostarda); outline-offset: 2px; }
+.nota { font-size: 12px; color: var(--tinta-2); margin: 12px 0 0; }
+.erro-entrada { color: var(--negativo); font-weight: 700; }
+.erro-entrada:empty { display: none; }
+.coleta-estado { font-size: 18px; font-weight: 700; margin: 0; }
+.rodape-conta { text-align: right; margin-top: 24px; }
+.link-discreto { background: none; border: 0; padding: 0; font: inherit; font-size: 12px; color: var(--tinta-2); text-decoration: underline; cursor: pointer; }
 
 .rodape { margin-top: 60px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px; align-items: end; }
 .rodape p { margin: 0; font-size: 12px; color: var(--tinta-2); max-width: 70ch; }
@@ -195,13 +211,33 @@ tr.fds td { color: #9a9383; }
         </div>
         <div><strong>Banco de horas real</strong><small>para estagiários do TJ-PI</small></div>
       </div>
-      <button id="atualizar" class="botao"><span>Atualizar da intranet</span><span class="ponto" aria-hidden="true"></span></button>
+      <div class="conta" id="conta" hidden>
+        <span id="contaUsuario"></span>
+        <button id="sair" class="botao" type="button">Sair</button>
+      </div>
     </header>
 
     <div id="aviso" class="painel aviso" role="alert">
       <span class="aba"><b>Erro</b><span>a coleta não terminou</span></span>
       <p id="avisoTexto"></p>
     </div>
+
+    <section id="telaEntrada" class="secao entrada" hidden aria-labelledby="tEntrada">
+      <h2 class="titulo-secao" id="tEntrada"><span class="selo">00</span>Entrar</h2>
+      <form id="formEntrada" class="painel form-entrada">
+        <span class="aba"><b>Intranet</b><span>mesmo usuário e senha da intranet do TJ-PI</span></span>
+        <label>Usuário<input name="usuario" autocomplete="username" required></label>
+        <label>Senha<input name="senha" type="password" autocomplete="current-password" required></label>
+        <button class="botao" type="submit"><span>Entrar</span><span class="ponto" aria-hidden="true"></span></button>
+        <p class="nota">Na primeira vez, o sistema confere sua senha na intranet e lê todo o seu histórico, o que leva alguns minutos. Depois disso, seus dados são atualizados toda madrugada.</p>
+        <p class="nota erro-entrada" id="erroEntrada" role="alert"></p>
+      </form>
+      <div id="painelColeta" class="painel" hidden>
+        <span class="aba"><b>Coleta</b><span>lendo sua frequência na intranet</span></span>
+        <p class="coleta-estado" id="coletaEstado">Preparando o coletor</p>
+        <p class="nota" id="coletaProgresso"></p>
+      </div>
+    </section>
 
     <section class="secao" aria-labelledby="t1">
       <h2 class="titulo-secao" id="t1"><span class="selo">01</span>Saldo geral</h2>
@@ -271,6 +307,9 @@ tr.fds td { color: #9a9383; }
         </div>
       </div>
     </section>
+    <p class="rodape-conta" id="rodapeConta" hidden>
+      <button id="excluirConta" class="link-discreto" type="button">Excluir minha conta e meus dados</button>
+    </p>
 
     <footer class="rodape">
       <p>Saldo real do mês = saldo do mês na intranet + tempo acima de 5h por dia. O saldo geral soma os saldos reais de todos os meses, porque a intranet zera o saldo a cada mês. Feriados, abonos e ausências seguem a conta da intranet.</p>
@@ -303,7 +342,7 @@ function barraTexto(frac, largura = 12) {
   return `[${"|".repeat(n)}${"-".repeat(largura - n)}] ${Math.round(frac * 100)}%`;
 }
 
-let DADOS = null, gMeses = null, gDias = null, lidoEm = new Date();
+let DADOS = null, gMeses = null, gDias = null, lidoEm = null;
 
 Chart.defaults.font.family = "'JetBrains Mono', Consolas, monospace";
 Chart.defaults.font.size = 11;
@@ -535,12 +574,13 @@ function irParaMes(idx) {
 }
 
 function render() {
-  document.getElementById("carimboLeitura").textContent =
-    `Leitura: ${lidoEm.toLocaleDateString("pt-BR")} ${lidoEm.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`;
+  document.getElementById("carimboLeitura").textContent = lidoEm
+    ? `Leitura: ${lidoEm.toLocaleDateString("pt-BR")} ${lidoEm.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`
+    : "Leitura: --";
   if (!DADOS.meses.length) {
     document.getElementById("saldoPeriodo").textContent = "Nenhum mês coletado ainda";
     document.getElementById("saldoNumero").textContent = "--:--:--";
-    document.getElementById("saldoFaixa").textContent = "clique em Atualizar da intranet";
+    document.getElementById("saldoFaixa").textContent = "seus dados aparecem depois da primeira coleta";
     return;
   }
   const sel = document.getElementById("seletorMes");
@@ -559,11 +599,96 @@ function aviso(msg) {
   document.getElementById("aviso").style.display = msg ? "block" : "none";
 }
 
+const ESTADOS = {
+  pendente: "Preparando o coletor",
+  validando: "Conferindo usuário e senha na intranet",
+  coletando: "Senha aceita. Lendo seus meses na intranet",
+};
+
+function mostrarEntrada(msg) {
+  document.body.classList.add("sem-sessao");
+  document.getElementById("telaEntrada").hidden = false;
+  document.getElementById("formEntrada").hidden = false;
+  document.getElementById("painelColeta").hidden = true;
+  document.getElementById("conta").hidden = true;
+  document.getElementById("rodapeConta").hidden = true;
+  document.getElementById("erroEntrada").textContent = msg || "";
+  aviso("");
+  document.getElementById("carimboFolha").textContent = "Folha: --";
+  document.getElementById("carimboLeitura").textContent = "Leitura: --";
+}
+
+function mostrarPainel() {
+  document.body.classList.remove("sem-sessao");
+  document.getElementById("telaEntrada").hidden = true;
+  const local = !!DADOS.modo_local;
+  document.getElementById("conta").hidden = local;
+  document.getElementById("rodapeConta").hidden = local;
+  document.getElementById("contaUsuario").textContent = DADOS.usuario || "";
+  aviso(DADOS.situacao === "senha_desatualizada"
+    ? "A intranet recusou sua senha na última coleta. Saia e entre de novo com a senha atual para voltar a receber atualizações."
+    : "");
+}
+
 async function carregar() {
   const [r] = await Promise.all([fetch("/api/dados"), document.fonts.ready]);
-  DADOS = await r.json(); lidoEm = new Date();
+  if (r.status === 401) return mostrarEntrada();
+  if (!r.ok) throw new Error(`resposta ${r.status}`);
+  DADOS = await r.json();
+  lidoEm = DADOS.atualizado_em ? new Date(DADOS.atualizado_em) : null;
+  mostrarPainel();
   render();
 }
+
+const espera = ms => new Promise(ok => setTimeout(ok, ms));
+
+async function acompanhar(id) {
+  document.getElementById("formEntrada").hidden = true;
+  document.getElementById("painelColeta").hidden = false;
+  for (;;) {
+    const r = await fetch(`/api/coleta/${encodeURIComponent(id)}`);
+    const j = await r.json();
+    if (!r.ok) return mostrarEntrada(j.erro || "Não consegui acompanhar a coleta.");
+    if (j.estado === "concluida") return carregar();
+    if (j.estado === "senha_invalida") return mostrarEntrada("A intranet recusou usuário ou senha.");
+    if (j.estado === "erro") return mostrarEntrada(`A coleta falhou (${j.erro || "sem detalhe"}). Tente de novo em alguns minutos.`);
+    document.getElementById("coletaEstado").textContent = ESTADOS[j.estado] || j.estado;
+    document.getElementById("coletaProgresso").textContent = j.progresso || "";
+    await espera(3000);
+  }
+}
+
+document.getElementById("formEntrada").addEventListener("submit", async e => {
+  e.preventDefault();
+  const f = e.currentTarget, b = f.querySelector("button");
+  b.disabled = true;
+  document.getElementById("erroEntrada").textContent = "";
+  try {
+    const r = await fetch("/api/entrar", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ usuario: f.usuario.value, senha: f.senha.value }),
+    });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.erro || `resposta ${r.status}`);
+    f.senha.value = "";
+    if (j.ok) await carregar(); else await acompanhar(j.coleta_id);
+  } catch (err) { mostrarEntrada(err.message); }
+  finally { b.disabled = false; }
+});
+
+document.getElementById("sair").addEventListener("click", async () => {
+  await fetch("/api/sair", { method: "POST" });
+  DADOS = null;
+  mostrarEntrada();
+});
+
+document.getElementById("excluirConta").addEventListener("click", async () => {
+  if (!confirm("Excluir sua conta apaga sua senha guardada e todos os meses coletados. Continuar?")) return;
+  const r = await fetch("/api/conta", { method: "DELETE" });
+  if (r.ok) { DADOS = null; mostrarEntrada("Conta excluída."); }
+  else aviso("Não consegui excluir a conta agora.");
+});
+
 
 document.getElementById("seletorMes").addEventListener("change", e => renderDias(+e.target.value));
 document.getElementById("tabelaMeses").addEventListener("click", e => {
@@ -572,18 +697,7 @@ document.getElementById("tabelaMeses").addEventListener("click", e => {
 document.getElementById("acoes").addEventListener("click", e => {
   const b = e.target.closest(".acao"); if (b) irParaMes(+b.dataset.mes);
 });
-document.getElementById("atualizar").addEventListener("click", async e => {
-  const b = e.currentTarget, rot = b.querySelector("span"), pt = b.querySelector(".ponto");
-  b.disabled = true; rot.textContent = "Coletando da intranet"; pt.className = "ponto cinza"; aviso("");
-  try {
-    const r = await fetch("/api/atualizar", { method: "POST" });
-    const j = await r.json();
-    if (!r.ok) throw new Error(j.erro);
-    DADOS = j; lidoEm = new Date(); render();
-  } catch (err) { aviso(`${err.message}\nOs números abaixo são da última coleta.`); pt.className = "ponto alerta"; }
-  finally { b.disabled = false; rot.textContent = "Atualizar da intranet"; if (pt.className === "ponto cinza") pt.className = "ponto"; }
-});
-carregar().catch(err => aviso("Não consegui ler os dados salvos: " + err.message));
+carregar().catch(err => aviso("Não consegui ler os dados: " + err.message));
 </script>
 </body>
 </html>
