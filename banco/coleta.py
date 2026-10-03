@@ -90,7 +90,17 @@ def _selecionar_periodo(page, ano: int, mes: int) -> None:
         raise SystemExit("Não achei os campos de período (ano/mês). " + _depurar(page, "periodo"))
     valor_ano = next(v for v, t in _opcoes(sel_ano) if t.strip() == str(ano))
     sel_ano.select_option(value=valor_ano)
-    valor_mes = next(v for v, t in _opcoes(sel_mes) if normalizar(t) == MESES[mes - 1])
+    # A lista de meses é recarregada por AJAX quando o ano muda
+    valor_mes = None
+    for tentativa in range(40):
+        valor_mes = next((v for v, t in _opcoes(sel_mes) if normalizar(t) == MESES[mes - 1]), None)
+        if valor_mes is not None:
+            break
+        if tentativa == 20:
+            sel_ano.select_option(value=valor_ano)
+        page.wait_for_timeout(250)
+    if valor_mes is None:
+        raise SystemExit(f"O mês {mes}/{ano} não aparece na lista de meses. " + _depurar(page, "periodo"))
     sel_mes.select_option(value=valor_mes)
     botao = page.locator(
         "button:has-text('Buscar'), input[type=submit][value*='Buscar' i], "

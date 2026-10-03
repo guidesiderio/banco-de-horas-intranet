@@ -6,9 +6,14 @@ de volta apenas o tempo descartado pelo limite:
 
     excedente do dia = max(0, tempo bruto das batidas - trabalhado do sistema)
     saldo real do mês = saldo do mês (sistema) + soma dos excedentes do mês
-    saldo real acumulado = saldo acumulado (sistema) + excedentes de todos os meses
+    saldo real acumulado = soma dos saldos reais de cada mês
+
+O saldo do sistema zera todo mês (Saldo Inicial 00:00:00), então o acumulado
+é a soma corrida dos saldos mensais, tanto no sistema quanto no real.
 """
 from __future__ import annotations
+
+from datetime import date
 
 
 def tempo_bruto(batidas: list[int]) -> int:
@@ -41,6 +46,11 @@ def calcular_mes(pagina: dict) -> dict:
         "dias": dias,
         "excedente": excedente,
         "dias_com_excedente": sum(1 for d in dias if d["excedente"] > 0),
+        # "Em Aberto" = faltou a batida de saída; o dia de hoje ainda pode ser fechado
+        "dias_sem_saida": [
+            d["dia"] for d in dias
+            if d["em_aberto"] and date(pagina["ano"], pagina["mes"], d["dia"]) != date.today()
+        ],
         "trabalhadas_sistema": trabalhadas,
         "trabalhadas_real": trabalhadas + excedente,
         "saldo_mes_sistema": saldo_mes,
@@ -50,14 +60,13 @@ def calcular_mes(pagina: dict) -> dict:
 
 def consolidar(paginas: list[dict]) -> dict:
     meses = sorted((calcular_mes(p) for p in paginas), key=lambda m: (m["ano"], m["mes"]))
-    excedente_acum = 0
-    saldo_sist_acum = 0
+    excedente_acum = saldo_sist_acum = saldo_real_acum = 0
     for m in meses:
         excedente_acum += m["excedente"]
         saldo_sist_acum += m["saldo_mes_sistema"]
-        # Prefere o "Saldo Acumulado" exibido pelo sistema; sem ele, soma os meses.
-        m["saldo_acumulado_sistema"] = m["resumo"].get("saldo_acumulado", saldo_sist_acum)
-        m["saldo_acumulado_real"] = m["saldo_acumulado_sistema"] + excedente_acum
+        saldo_real_acum += m["saldo_mes_real"]
+        m["saldo_acumulado_sistema"] = saldo_sist_acum
+        m["saldo_acumulado_real"] = saldo_real_acum
         m["excedente_acumulado"] = excedente_acum
     ultimo = meses[-1] if meses else None
     return {
@@ -66,7 +75,10 @@ def consolidar(paginas: list[dict]) -> dict:
             "saldo_acumulado_sistema": ultimo["saldo_acumulado_sistema"] if ultimo else 0,
             "saldo_acumulado_real": ultimo["saldo_acumulado_real"] if ultimo else 0,
             "excedente_total": excedente_acum,
+            "meses_positivos": sum(1 for m in meses if m["saldo_mes_real"] > 0),
+            "meses_negativos": sum(1 for m in meses if m["saldo_mes_real"] < 0),
             "dias_com_excedente": sum(m["dias_com_excedente"] for m in meses),
+            "dias_sem_saida": sum(len(m["dias_sem_saida"]) for m in meses),
             "trabalhadas_sistema": sum(m["trabalhadas_sistema"] for m in meses),
             "trabalhadas_real": sum(m["trabalhadas_real"] for m in meses),
         },

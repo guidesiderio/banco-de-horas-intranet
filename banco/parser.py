@@ -78,13 +78,40 @@ def _tabela_diaria(soup: BeautifulSoup):
     return None
 
 
+def _texto_visivel(celula) -> str:
+    """Texto da célula sem o que está dentro de elementos com display: none."""
+    partes = []
+    for texto in celula.find_all(string=True):
+        el, oculto = texto.parent, False
+        while el is not None and el is not celula.parent:
+            if re.search(r"display\s*:\s*none", el.get("style") or ""):
+                oculto = True
+                break
+            el = el.parent
+        if not oculto:
+            partes.append(texto)
+    return " ".join(" ".join(partes).split())
+
+
 def _horarios(celula) -> list[int]:
-    """Horários de batida da célula "Registro", em segundos desde 00:00."""
-    vistos = []
+    """Horários de batida da célula "Registro", em segundos desde 00:00.
+
+    A intranet mostra cada batida como HH:MM e repete HH:MM:SS num balão oculto;
+    quando a versão com segundos existe, ela substitui a sem segundos."""
+    com_seg, sem_seg = [], []
     for m in RE_HORA.finditer(celula.get_text(" ")):
-        h, mi, s = int(m.group(1)), int(m.group(2)), int(m.group(3) or 0)
-        vistos.append(h * 3600 + mi * 60 + s)
-    return sorted(vistos)
+        h, mi = int(m.group(1)), int(m.group(2))
+        if m.group(3):
+            com_seg.append(h * 3600 + mi * 60 + int(m.group(3)))
+        else:
+            sem_seg.append(h * 3600 + mi * 60)
+    minutos = [t // 60 for t in com_seg]
+    for t in sem_seg:
+        if t // 60 in minutos:
+            minutos.remove(t // 60)
+        else:
+            com_seg.append(t)
+    return sorted(com_seg)
 
 
 def ler_dias(soup: BeautifulSoup) -> list[dict]:
@@ -96,15 +123,16 @@ def ler_dias(soup: BeautifulSoup) -> list[dict]:
         tds = tr.find_all("td", recursive=False) or tr.find_all("td")
         if len(tds) < 3:
             continue
-        cab = tds[0].get_text(" ", strip=True).split()
+        # A célula do dia traz o horário do regime num balão oculto antes do número
+        cab = _texto_visivel(tds[0]).split()
         if not cab or not cab[0].isdigit():
             continue
         dia = int(cab[0])
         semana = cab[1] if len(cab) > 1 else ""
-        trab_txt = tds[1].get_text(" ", strip=True)
+        trab_txt = _texto_visivel(tds[1])
         m = re.search(r"-?\d{1,3}:\d{2}:\d{2}", trab_txt)
         em_aberto = "aberto" in normalizar(trab_txt)
-        info = tds[3].get_text(" ", strip=True) if len(tds) > 3 else ""
+        info = _texto_visivel(tds[3]) if len(tds) > 3 else ""
         dias.append(
             {
                 "dia": dia,

@@ -18,15 +18,19 @@ E então:
 
 ```
 saldo real do mês     = Saldo do Mês (sistema) + excedentes do mês
-saldo real acumulado  = Saldo Acumulado (sistema) + excedentes de todos os meses coletados
+saldo real acumulado  = soma dos saldos reais de todos os meses coletados
 ```
+
+O sistema zera o saldo todo mês (Saldo Inicial 00:00:00), por isso o acumulado é a soma
+dos saldos mensais, e não o "Saldo Acumulado" exibido na intranet.
 
 Feriados, abonos, ausências e a meta mensal continuam valendo exatamente como o sistema
 calcula; só o tempo cortado pelo limite diário volta para a conta. Exemplo: batidas
 07:30 e 14:40 dão 7h10 brutas, o sistema conta 05:00:00, o excedente é 02:10:00.
 
-As batidas aparecem na tela sem segundos. Quando o bruto fica abaixo do valor do sistema
-(ex.: 09:28 a 14:09 dá 04:41:00 e o sistema mostra 04:41:29), vale o do sistema.
+A tela mostra as batidas como HH:MM e guarda os segundos num balão oculto; a ferramenta
+usa os segundos (09:28:14 a 14:09:43 dá 04:41:29, igual ao sistema). Se os segundos
+faltarem e o bruto ficar abaixo do valor do sistema, vale o do sistema.
 
 ## Instalação e uso
 
