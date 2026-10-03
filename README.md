@@ -1,0 +1,93 @@
+# Banco de horas real (intranet TJ-PI)
+
+O sistema de frequência da intranet limita cada dia a 5h para estagiário: quem trabalha
+7h vê "05:00:00" na coluna Trabalhado, e as 2h restantes somem do saldo. Esta ferramenta
+entra na intranet, lê a tela "Registro Frequência" de cada mês, recalcula o tempo pelas
+batidas e mostra o saldo real num dashboard local.
+
+## Como o saldo real é calculado
+
+Para cada dia:
+
+```
+bruto     = soma dos pares entrada/saída das batidas
+excedente = max(0, bruto - trabalhado do sistema)     (0 se o dia está "Em Aberto")
+```
+
+E então:
+
+```
+saldo real do mês     = Saldo do Mês (sistema) + excedentes do mês
+saldo real acumulado  = Saldo Acumulado (sistema) + excedentes de todos os meses coletados
+```
+
+Feriados, abonos, ausências e a meta mensal continuam valendo exatamente como o sistema
+calcula; só o tempo cortado pelo limite diário volta para a conta. Exemplo: batidas
+07:30 e 14:40 dão 7h10 brutas, o sistema conta 05:00:00, o excedente é 02:10:00.
+
+As batidas aparecem na tela sem segundos. Quando o bruto fica abaixo do valor do sistema
+(ex.: 09:28 a 14:09 dá 04:41:00 e o sistema mostra 04:41:29), vale o do sistema.
+
+## Instalação e uso
+
+Requer Python 3.10 ou mais recente.
+
+**Windows:** dê dois cliques em `iniciar.bat` (ou rode `iniciar.bat` no terminal).
+**Linux/macOS:** `./iniciar.sh`.
+
+Na primeira vez o script cria o ambiente virtual, instala as dependências e o Chromium do
+Playwright, e cria o arquivo `.env`. Preencha nele:
+
+- `INTRANET_LOGIN_URL`: endereço da página de login da intranet.
+- `INTRANET_FREQUENCIA_URL`: endereço da tela "Registro Frequência" (copie da barra do
+  navegador). Se ficar vazio, a ferramenta procura um link com "Frequência" no menu.
+- `INICIO_ESTAGIO`: primeiro mês do estágio, no formato `AAAA-MM`.
+
+Depois grave usuário e senha no cofre do sistema operacional (Gerenciador de Credenciais
+do Windows, Keychain no macOS):
+
+```
+.venv\Scripts\python -m banco configurar      (Windows)
+.venv/bin/python -m banco configurar          (Linux/macOS)
+```
+
+A partir daí, `iniciar.bat` (ou `./iniciar.sh`) coleta os meses e abre o dashboard em
+http://127.0.0.1:8765. O botão "Atualizar da intranet" refaz a coleta sem fechar a página.
+
+### Outros comandos
+
+```
+python -m banco coletar          coleta meses novos + mês atual e anterior
+python -m banco coletar --tudo   recoleta todos os meses desde INICIO_ESTAGIO
+python -m banco painel           abre o dashboard só com os dados salvos
+python -m banco resumo           imprime a tabela de saldos no terminal
+python -m banco importar X.html  lê páginas salvas com Ctrl+S no navegador
+```
+
+## Onde ficam os dados
+
+- Senha: no cofre do sistema operacional, nunca em arquivo do projeto. Como alternativa
+  existem `INTRANET_USUARIO`/`INTRANET_SENHA` no `.env` (texto puro, menos seguro).
+- Meses coletados: `dados/meses/AAAA-MM.json` e o HTML original em `dados/html/`.
+- `.env`, `dados/` e `debug/` estão no `.gitignore`.
+
+## Se a coleta falhar
+
+A ferramenta foi escrita sem acesso à intranet real, então os seletores de login e de
+período são genéricos (campo de senha, selects de ano/mês, botão "Buscar"). Quando algo
+não bate, ela salva `debug/<etapa>.png` e `debug/<etapa>.html` com o estado da página.
+
+- Rode com `MOSTRAR_NAVEGADOR=1` no `.env` para ver o navegador agindo.
+- Se o login tiver captcha ou exigir outro passo, salve a tela de frequência de cada mês
+  com Ctrl+S e use `python -m banco importar arquivo.html`.
+- O HTML em `debug/` (sem a senha) é o que permite ajustar o parser para a página real.
+
+## Testes
+
+```
+pip install pytest
+python -m pytest -q
+```
+
+`tests/intranet_simulada.py` imita o login e a tela de frequência para testar a coleta
+de ponta a ponta com o Playwright.

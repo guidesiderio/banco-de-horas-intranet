@@ -1,0 +1,6 @@
+.env
+dados/
+debug/
+__pycache__/
+*.pyc
+.venv/

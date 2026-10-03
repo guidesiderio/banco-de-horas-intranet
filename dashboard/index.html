@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Banco de Horas Real</title>
+<link rel="icon" href="data:,">
+<script src="vendor/chart.umd.js"></script>
+<style>
+:root {
+  color-scheme: light;
+  --bg: #f4f3ef;
+  --surface-1: #fcfcfb;
+  --border: #e2e0da;
+  --text-primary: #0b0b0b;
+  --text-secondary: #52514e;
+  --text-muted: #7a7974;
+  --grid: #ebe9e4;
+  --series-1: #2a78d6;
+  --series-2: #eb6834;
+  --good: #1a7f37;
+  --critical: #c62828;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #121211;
+    --surface-1: #1a1a19;
+    --border: #2e2e2b;
+    --text-primary: #ffffff;
+    --text-secondary: #c3c2b7;
+    --text-muted: #8f8e86;
+    --grid: #2a2a27;
+    --series-1: #3987e5;
+    --series-2: #d95926;
+    --good: #4cc26b;
+    --critical: #ff6b6b;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #121211; --surface-1: #1a1a19; --border: #2e2e2b;
+  --text-primary: #ffffff; --text-secondary: #c3c2b7; --text-muted: #8f8e86;
+  --grid: #2a2a27; --series-1: #3987e5; --series-2: #d95926;
+  --good: #4cc26b; --critical: #ff6b6b;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--text-primary);
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main { max-width: 1100px; margin: 0 auto; padding: 24px 16px 48px; }
+header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
+h1 { font-size: 22px; margin: 0; }
+h2 { font-size: 15px; margin: 0 0 12px; }
+.sub { color: var(--text-secondary); margin: 4px 0 0; }
+button, select {
+  font: inherit; color: var(--text-primary); background: var(--surface-1);
+  border: 1px solid var(--border); border-radius: 8px; padding: 7px 12px; cursor: pointer;
+}
+button.primario { background: var(--series-1); color: #fff; border-color: transparent; }
+button:disabled { opacity: .6; cursor: wait; }
+.card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr)); gap: 12px; margin: 20px 0; }
+.kpi .rotulo { color: var(--text-secondary); font-size: 13px; }
+.kpi .valor { font-size: 28px; font-weight: 650; font-variant-numeric: tabular-nums; margin-top: 4px; }
+.kpi .nota { color: var(--text-muted); font-size: 12px; margin-top: 2px; }
+.pos { color: var(--good); } .neg { color: var(--critical); }
+.grade { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+.grafico { position: relative; height: 280px; }
+.linha-titulo { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.linha-titulo h2 { margin: 0; }
+.legenda { display: flex; gap: 16px; color: var(--text-secondary); font-size: 13px; margin-bottom: 8px; }
+.legenda i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.tabela-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+th { color: var(--text-secondary); font-weight: 600; font-size: 13px; }
+td.num, th.num { text-align: right; }
+tr.fds td { color: var(--text-muted); }
+.aviso { padding: 12px 14px; border-radius: 10px; border: 1px solid var(--critical); color: var(--critical); margin-top: 16px; display: none; white-space: pre-wrap; }
+.vazio { color: var(--text-secondary); }
+footer { color: var(--text-muted); font-size: 12px; margin-top: 20px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>Banco de horas real</h1>
+      <p class="sub">Saldo da intranet somado ao tempo que o limite diário descartou</p>
+    </div>
+    <button id="atualizar" class="primario">Atualizar da intranet</button>
+  </header>
+  <div id="aviso" class="aviso"></div>
+
+  <section class="kpis" id="kpis"></section>
+
+  <section class="grade">
+    <div class="card">
+      <h2>Saldo por mês</h2>
+      <div class="legenda">
+        <span><i style="background:var(--series-1)"></i>Sistema (com limite diário)</span>
+        <span><i style="background:var(--series-2)"></i>Real (sem limite)</span>
+      </div>
+      <div class="grafico"><canvas id="graficoMeses"></canvas></div>
+    </div>
+
+    <div class="card">
+      <div class="linha-titulo">
+        <h2 id="tituloDias">Dia a dia</h2>
+        <select id="seletorMes" aria-label="Mês"></select>
+      </div>
+      <div class="legenda">
+        <span><i style="background:var(--series-1)"></i>Contado pelo sistema</span>
+        <span><i style="background:var(--series-2)"></i>Acima do limite (não contado)</span>
+      </div>
+      <div class="grafico"><canvas id="graficoDias"></canvas></div>
+    </div>
+
+    <div class="card">
+      <h2>Detalhe do mês</h2>
+      <div class="tabela-wrap"><table id="tabelaDias"></table></div>
+    </div>
+  </section>
+  <footer id="rodape"></footer>
+</main>
+
+<script>
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const MESES = ["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"];
+
+function fmt(seg, sinal = false) {
+  const neg = seg < 0; seg = Math.abs(Math.round(seg));
+  const h = Math.floor(seg / 3600), m = Math.floor(seg % 3600 / 60), s = seg % 60;
+  const p = n => String(n).padStart(2, "0");
+  return (neg ? "-" : (sinal && seg > 0 ? "+" : "")) + `${p(h)}:${p(m)}:${p(s)}`;
+}
+const hhmm = seg => { const p = n => String(n).padStart(2, "0"); return `${p(Math.floor(seg/3600))}:${p(Math.floor(seg%3600/60))}`; };
+const classe = seg => seg > 0 ? "pos" : seg < 0 ? "neg" : "";
+const rotuloMes = m => `${MESES[m.mes - 1]}/${String(m.ano).slice(2)}`;
+
+let DADOS = null, gMeses = null, gDias = null;
+
+function kpi(rotulo, valor, nota, cls = "") {
+  return `<div class="card kpi"><div class="rotulo">${rotulo}</div>
+    <div class="valor ${cls}">${valor}</div><div class="nota">${nota}</div></div>`;
+}
+
+function renderKpis() {
+  const t = DADOS.totais;
+  document.getElementById("kpis").innerHTML =
+    kpi("Saldo acumulado real", fmt(t.saldo_acumulado_real, true), "sistema + horas descartadas", classe(t.saldo_acumulado_real)) +
+    kpi("Saldo acumulado no sistema", fmt(t.saldo_acumulado_sistema, true), "como aparece na intranet", classe(t.saldo_acumulado_sistema)) +
+    kpi("Horas acima do limite", fmt(t.excedente_total), `${t.dias_com_excedente} dias passaram de 5h`) +
+    kpi("Total trabalhado real", hhmm(t.trabalhadas_real), `sistema contou ${hhmm(t.trabalhadas_sistema)}`);
+}
+
+function opcoesBase() {
+  const grid = css("--grid"), txt = css("--text-secondary");
+  return {
+    responsive: true, maintainAspectRatio: false, animation: false,
+    interaction: { mode: "index", intersect: false },
+    plugins: { legend: { display: false } },
+    scales: {
+      x: { grid: { display: false }, ticks: { color: txt }, border: { color: grid } },
+      y: { grid: { color: grid }, border: { display: false },
+           ticks: { color: txt, callback: v => `${v}h` } },
+    },
+  };
+}
+
+function barra(cor) {
+  return { backgroundColor: cor, borderRadius: 4, borderSkipped: "start",
+           borderColor: css("--surface-1"), borderWidth: 0, maxBarThickness: 36 };
+}
+
+function renderMeses() {
+  const ms = DADOS.meses;
+  const op = opcoesBase();
+  op.plugins.tooltip = { callbacks: { label: c => `${c.dataset.label}: ${fmt(c.raw * 3600, true)}` } };
+  gMeses?.destroy();
+  gMeses = new Chart(document.getElementById("graficoMeses"), {
+    type: "bar",
+    data: {
+      labels: ms.map(rotuloMes),
+      datasets: [
+        { label: "Sistema", data: ms.map(m => m.saldo_mes_sistema / 3600), ...barra(css("--series-1")) },
+        { label: "Real", data: ms.map(m => m.saldo_mes_real / 3600), ...barra(css("--series-2")) },
+      ],
+    },
+    options: op,
+  });
+}
+
+function renderDias(idx) {
+  const m = DADOS.meses[idx];
+  document.getElementById("tituloDias").textContent = `Dia a dia, ${rotuloMes(m)}`;
+  const dias = m.dias;
+  const op = opcoesBase();
+  op.scales.x.stacked = true; op.scales.y.stacked = true;
+  op.plugins.tooltip = { callbacks: {
+    title: c => { const d = dias[c[0].dataIndex]; return `${d.dia} ${d.semana}`; },
+    label: c => `${c.dataset.label}: ${fmt(c.raw * 3600)}`,
+    footer: c => { const d = dias[c[0].dataIndex]; return `Batidas: ${d.batidas.map(hhmm).join("  ") || "nenhuma"}`; },
+  } };
+  gDias?.destroy();
+  gDias = new Chart(document.getElementById("graficoDias"), {
+    type: "bar",
+    data: {
+      labels: dias.map(d => d.dia),
+      datasets: [
+        { label: "Contado", data: dias.map(d => d.trabalhado_sistema / 3600), ...barra(css("--series-1")), borderRadius: 0 },
+        { label: "Acima do limite", data: dias.map(d => d.excedente / 3600), ...barra(css("--series-2")) },
+      ],
+    },
+    options: op,
+  });
+
+  const linhas = [...dias].reverse().map(d => {
+    const fds = /s[áa]b|dom/i.test(d.semana);
+    return `<tr class="${fds ? "fds" : ""}">
+      <td>${d.dia} ${d.semana}</td>
+      <td>${d.batidas.map(hhmm).join("  ")}</td>
+      <td class="num">${d.em_aberto ? "Em aberto" : fmt(d.trabalhado_sistema)}</td>
+      <td class="num">${fmt(d.bruto)}</td>
+      <td class="num ${d.excedente ? "pos" : ""}">${d.excedente ? fmt(d.excedente, true) : ""}</td>
+      <td>${d.info || ""}</td></tr>`;
+  }).join("");
+  document.getElementById("tabelaDias").innerHTML = `
+    <thead><tr><th>Dia</th><th>Batidas</th><th class="num">Sistema</th><th class="num">Bruto</th>
+    <th class="num">Excedente</th><th>Informações</th></tr></thead>
+    <tbody>${linhas}</tbody>
+    <tfoot><tr><th>Mês</th><th></th><th class="num">${fmt(m.trabalhadas_sistema)}</th>
+    <th class="num">${fmt(m.trabalhadas_real)}</th><th class="num">${fmt(m.excedente, true)}</th>
+    <th>saldo sistema ${fmt(m.saldo_mes_sistema, true)} · real ${fmt(m.saldo_mes_real, true)}</th></tr></tfoot>`;
+}
+
+function render() {
+  if (!DADOS.meses.length) {
+    document.getElementById("kpis").innerHTML =
+      `<div class="card vazio">Nenhum mês coletado. Clique em "Atualizar da intranet" ou rode <code>python -m banco coletar</code>.</div>`;
+    return;
+  }
+  renderKpis();
+  renderMeses();
+  const sel = document.getElementById("seletorMes");
+  const atual = sel.value;
+  sel.innerHTML = DADOS.meses.map((m, i) => `<option value="${i}">${rotuloMes(m)}</option>`).join("");
+  sel.value = atual && DADOS.meses[atual] ? atual : DADOS.meses.length - 1;
+  renderDias(+sel.value);
+  document.getElementById("rodape").textContent =
+    `${DADOS.meses.length} meses carregados · atualizado em ${new Date().toLocaleString("pt-BR")}`;
+}
+
+function aviso(msg) {
+  const el = document.getElementById("aviso");
+  el.textContent = msg || ""; el.style.display = msg ? "block" : "none";
+}
+
+async function carregar() {
+  DADOS = await (await fetch("/api/dados")).json();
+  render();
+}
+
+document.getElementById("seletorMes").addEventListener("change", e => renderDias(+e.target.value));
+document.getElementById("atualizar").addEventListener("click", async e => {
+  const b = e.target; b.disabled = true; b.textContent = "Coletando..."; aviso("");
+  try {
+    const r = await fetch("/api/atualizar", { method: "POST" });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.erro);
+    DADOS = j; render();
+  } catch (err) { aviso("Falha na coleta: " + err.message); }
+  finally { b.disabled = false; b.textContent = "Atualizar da intranet"; }
+});
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => DADOS && render());
+carregar().catch(err => aviso("Não consegui ler os dados: " + err.message));
+</script>
+</body>
+</html>

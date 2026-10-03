@@ -1,0 +1,4 @@
+playwright>=1.40
+beautifulsoup4>=4.12
+keyring>=24
+python-dotenv>=1.0
