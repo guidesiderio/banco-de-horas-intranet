@@ -1,0 +1,184 @@
+from datetime import timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+
+from banco import cifra, web
+from tests.memoria import DisparadorFalso, Memoria
+
+
+@pytest.fixture
+def ctx(monkeypatch):
+    monkeypatch.setenv("CHAVE_CIFRA", cifra.gerar_chave())
+    monkeypatch.setenv("CHAVE_SESSAO", "segredo-de-teste")
+    monkeypatch.setenv("CRON_SECRET", "cron-teste")
+    arm, disp = Memoria(), DisparadorFalso()
+    web.app.dependency_overrides[web.armazenamento] = lambda: arm
+    web.app.dependency_overrides[web.disparador] = lambda: disp
+    cliente = TestClient(web.app, base_url="https://testserver")
+    yield cliente, arm, disp
+    web.app.dependency_overrides.clear()
+
+
+def ativo(arm, nome="ana", senha="certa"):
+    u = arm.criar_usuario(nome, cifra.cifrar(senha))
+    arm.confirmar_senha(u.id)
+    arm.salvar_mes(u.id, {"ano": 2026, "mes": 9, "dias": [], "resumo": {"saldo_mes": 3600}}, "<html/>")
+    return arm.usuario(u.id)
+
+
+def entrar(cliente, usuario="ana", senha="certa"):
+    return cliente.post("/api/entrar", json={"usuario": usuario, "senha": senha})
+
+
+def test_cadastro_novo_dispara_coleta_sem_sessao(ctx):
+    cliente, arm, disp = ctx
+    r = entrar(cliente, "nova", "x")
+    assert r.status_code == 202 and "sessao" not in r.cookies
+    cid = r.json()["coleta_id"]
+    assert disp.chamadas == [(["--coleta", cid], 15)]
+    assert arm.buscar_usuario("nova").situacao == "validando"
+
+
+def test_ativo_com_senha_certa_entra_sem_sandbox(ctx):
+    cliente, arm, disp = ctx
+    ativo(arm)
+    r = entrar(cliente)
+    assert r.status_code == 200 and r.json() == {"ok": True}
+    d = cliente.get("/api/dados")
+    assert d.status_code == 200
+    corpo = d.json()
+    assert corpo["totais"]["saldo_acumulado_sistema"] == 3600
+    assert corpo["usuario"] == "ana" and corpo["situacao"] == "ativo" and corpo["atualizado_em"]
+    assert disp.chamadas == []
+
+
+def test_ativo_com_senha_diferente_revalida_sem_trocar_a_guardada(ctx):
+    cliente, arm, disp = ctx
+    u = ativo(arm)
+    r = entrar(cliente, "ana", "nova")
+    assert r.status_code == 202 and len(disp.chamadas) == 1
+    u2 = arm.usuario(u.id)
+    assert cifra.decifrar(u2.senha_pendente) == "nova" and cifra.decifrar(u2.senha_cifrada) == "certa"
+
+
+def test_clique_duplo_reaproveita_a_coleta(ctx):
+    cliente, arm, disp = ctx
+    a = entrar(cliente, "nova", "x").json()["coleta_id"]
+    b = entrar(cliente, "nova", "x").json()["coleta_id"]
+    assert a == b and len(disp.chamadas) == 1
+
+
+def test_limite_de_tentativas_vale_para_usuario_inexistente(ctx):
+    cliente, arm, disp = ctx
+    for _ in range(3):
+        r = entrar(cliente, "fantasma", "errada")
+        assert r.status_code == 202
+        # o worker recusou a senha e apagou o usuário
+        cid = r.json()["coleta_id"]
+        arm.atualizar_coleta(cid, "senha_invalida")
+        arm.apagar_usuario(arm.buscar_usuario("fantasma").id)
+    r = entrar(cliente, "fantasma", "errada")
+    assert r.status_code == 429 and len(disp.chamadas) == 3
+
+
+def test_falha_ao_disparar_desfaz_cadastro(ctx):
+    cliente, arm, disp = ctx
+    disp.falhar = True
+    r = entrar(cliente, "nova", "x")
+    assert r.status_code == 503
+    assert arm.buscar_usuario("nova") is None
+    assert [c.estado for c in arm.coletas.values()] == ["erro"]
+
+
+def test_acompanhar_coleta_e_receber_sessao(ctx):
+    cliente, arm, disp = ctx
+    cid = entrar(cliente, "nova", "x").json()["coleta_id"]
+    r = cliente.get(f"/api/coleta/{cid}")
+    assert r.json()["estado"] == "pendente" and "sessao" not in r.cookies
+    u = arm.buscar_usuario("nova")
+    arm.confirmar_senha(u.id)
+    arm.atualizar_coleta(cid, "coletando", progresso="mês 2 de 9")
+    r = cliente.get(f"/api/coleta/{cid}")
+    assert r.json() == {"estado": "coletando", "progresso": "mês 2 de 9", "erro": None}
+    assert "sessao" in r.cookies
+    assert cliente.get("/api/dados").status_code == 200
+
+
+def test_senha_invalida_no_cadastro_chega_a_tela(ctx):
+    cliente, arm, disp = ctx
+    cid = entrar(cliente, "nova", "x").json()["coleta_id"]
+    arm.atualizar_coleta(cid, "senha_invalida")
+    arm.apagar_usuario(arm.buscar_usuario("nova").id)
+    r = cliente.get(f"/api/coleta/{cid}")
+    assert r.status_code == 200 and r.json()["estado"] == "senha_invalida"
+    assert "sessao" not in r.cookies
+
+
+def test_coleta_abandonada_vira_erro_e_apaga_cadastro(ctx):
+    cliente, arm, disp = ctx
+    cid = entrar(cliente, "nova", "x").json()["coleta_id"]
+    arm.coletas[cid].inicio -= timedelta(minutes=16)
+    r = cliente.get(f"/api/coleta/{cid}")
+    assert r.json()["estado"] == "erro"
+    assert arm.buscar_usuario("nova") is None
+
+
+def test_coleta_inexistente_invalida_ou_do_cron(ctx):
+    cliente, arm, disp = ctx
+    assert cliente.get("/api/coleta/nao-existe").status_code == 404
+    c = arm.criar_coleta(None, "cron")
+    assert cliente.get(f"/api/coleta/{c.id}").status_code == 404
+
+
+def test_dados_sem_sessao_e_conta_apagada(ctx):
+    cliente, arm, disp = ctx
+    assert cliente.get("/api/dados").status_code == 401
+    u = ativo(arm)
+    entrar(cliente)
+    arm.apagar_usuario(u.id)
+    r = cliente.get("/api/dados")
+    assert r.status_code == 401
+
+
+def test_cookie_adulterado(ctx):
+    cliente, arm, disp = ctx
+    ativo(arm)
+    cliente.cookies.set("sessao", "1.adulterado", domain="testserver")
+    assert cliente.get("/api/dados").status_code == 401
+
+
+def test_sair_e_excluir_conta(ctx):
+    cliente, arm, disp = ctx
+    u = ativo(arm)
+    entrar(cliente)
+    assert cliente.post("/api/sair").status_code == 200
+    assert cliente.get("/api/dados").status_code == 401
+    entrar(cliente)
+    assert cliente.delete("/api/conta").status_code == 200
+    assert arm.usuario(u.id) is None and arm.meses(u.id) == []
+    assert cliente.delete("/api/conta").status_code == 401
+
+
+def test_cron(ctx):
+    cliente, arm, disp = ctx
+    assert cliente.get("/api/cron").status_code == 401
+    assert cliente.get("/api/cron", headers={"Authorization": "Bearer errado"}).status_code == 401
+    ok = {"Authorization": "Bearer cron-teste"}
+    assert cliente.get("/api/cron", headers=ok).json() == {"ok": True, "usuarios": 0}
+    assert disp.chamadas == []
+    ativo(arm, "ana")
+    ativo(arm, "bia")
+    assert cliente.get("/api/cron", headers=ok).json() == {"ok": True, "usuarios": 2}
+    assert disp.chamadas == [(["--todos"], 16)]
+
+
+def test_entrada_vazia(ctx):
+    cliente, arm, disp = ctx
+    assert entrar(cliente, "  ", "x").status_code == 400
+
+
+def test_dashboard_estatico(ctx):
+    cliente, arm, disp = ctx
+    r = cliente.get("/")
+    assert r.status_code == 200 and "Banco de horas real" in r.text

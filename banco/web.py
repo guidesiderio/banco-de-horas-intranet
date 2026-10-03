@@ -1,0 +1,193 @@
+"""API do SaaS: entrada, sessão, dados, estado da coleta e cron. Serve também o dashboard."""
+from __future__ import annotations
+
+import hmac
+import os
+from datetime import datetime, timedelta, timezone
+
+from fastapi import Depends, FastAPI, Request
+from fastapi.responses import JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
+from itsdangerous import BadSignature, URLSafeTimedSerializer
+from pydantic import BaseModel
+
+from . import cifra, config
+from .armazenamento import FINAIS, Armazenamento, UsuarioJaExiste
+from .calculo import consolidar
+from .sandbox import Disparador
+
+COOKIE = "sessao"
+VALIDADE = 30 * 24 * 3600
+MAX_TENTATIVAS = 3
+JANELA_TENTATIVAS = timedelta(hours=1)
+COLETA_REAPROVEITADA = timedelta(minutes=10)
+COLETA_ABANDONADA = timedelta(minutes=15)
+MINUTOS_ENTRADA = 15
+
+app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+
+
+def armazenamento() -> Armazenamento:
+    from .armazenamento_pg import Postgres
+
+    return Postgres(os.environ["DATABASE_URL"])
+
+
+def disparador() -> Disparador:
+    from .sandbox import DisparadorSandbox
+
+    return DisparadorSandbox.do_ambiente()
+
+
+def _agora() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _assinador() -> URLSafeTimedSerializer:
+    return URLSafeTimedSerializer(os.environ["CHAVE_SESSAO"], salt="sessao")
+
+
+def _abrir_sessao(resp: Response, usuario_id: int) -> None:
+    resp.set_cookie(COOKIE, _assinador().dumps(usuario_id), max_age=VALIDADE,
+                    httponly=True, secure=True, samesite="lax")
+
+
+def _fechar_sessao(resp: Response) -> None:
+    resp.delete_cookie(COOKIE, httponly=True, secure=True, samesite="lax")
+
+
+def _usuario_da_sessao(req: Request, arm: Armazenamento):
+    token = req.cookies.get(COOKIE)
+    if not token:
+        return None
+    try:
+        usuario_id = _assinador().loads(token, max_age=VALIDADE)
+    except BadSignature:
+        return None
+    return arm.usuario(usuario_id)
+
+
+def _erro(status: int, mensagem: str, fechar: bool = False) -> JSONResponse:
+    resp = JSONResponse({"erro": mensagem}, status_code=status)
+    if fechar:
+        _fechar_sessao(resp)
+    return resp
+
+
+class Entrada(BaseModel):
+    usuario: str
+    senha: str
+
+
+@app.post("/api/entrar")
+def entrar(dados: Entrada, arm: Armazenamento = Depends(armazenamento),
+           disp: Disparador = Depends(disparador)):
+    nome, senha = dados.usuario.strip(), dados.senha
+    if not nome or not senha:
+        return _erro(400, "Informe usuário e senha da intranet.")
+    u = arm.buscar_usuario(nome)
+    if u and u.situacao == "ativo" and cifra.senha_confere(senha, u.senha_cifrada):
+        resp = JSONResponse({"ok": True})
+        _abrir_sessao(resp, u.id)
+        return resp
+    if u:
+        aberta = arm.coleta_aberta(u.id, "entrada", _agora() - COLETA_REAPROVEITADA)
+        if aberta:
+            return JSONResponse({"coleta_id": aberta.id}, status_code=202)
+    if arm.tentativas_desde(nome, _agora() - JANELA_TENTATIVAS) >= MAX_TENTATIVAS:
+        return _erro(429, "Muitas tentativas para este usuário. Espere uma hora e tente de novo.")
+    arm.registrar_tentativa(nome)
+    token = cifra.cifrar(senha)
+    novo = u is None
+    if novo:
+        try:
+            u = arm.criar_usuario(nome, token)
+        except UsuarioJaExiste:
+            novo = False
+            u = arm.buscar_usuario(nome)
+            arm.definir_senha_pendente(u.id, token)
+    else:
+        arm.definir_senha_pendente(u.id, token)
+    coleta = arm.criar_coleta(u.id, "entrada")
+    try:
+        disp.disparar(["--coleta", coleta.id], MINUTOS_ENTRADA)
+    except Exception:  # noqa: BLE001
+        arm.atualizar_coleta(coleta.id, "erro", erro="o coletor não iniciou")
+        if novo:
+            arm.apagar_usuario(u.id)
+        else:
+            arm.definir_senha_pendente(u.id, None)
+        return _erro(503, "Não consegui iniciar a coleta agora. Tente de novo em alguns minutos.")
+    return JSONResponse({"coleta_id": coleta.id}, status_code=202)
+
+
+@app.get("/api/coleta/{coleta_id}")
+def estado_coleta(coleta_id: str, arm: Armazenamento = Depends(armazenamento)):
+    c = arm.coleta(coleta_id)
+    if c is None or c.tipo != "entrada":
+        return _erro(404, "Coleta não encontrada.")
+    if c.estado not in FINAIS and c.inicio < _agora() - COLETA_ABANDONADA:
+        arm.atualizar_coleta(c.id, "erro", erro="a coleta parou de responder")
+        u = arm.usuario(c.usuario_id) if c.usuario_id is not None else None
+        if u and u.situacao == "validando":
+            arm.apagar_usuario(u.id)
+        c = arm.coleta(c.id)
+    resp = JSONResponse({"estado": c.estado, "progresso": c.progresso, "erro": c.erro})
+    if c.estado in ("coletando", "concluida") and c.usuario_id is not None:
+        _abrir_sessao(resp, c.usuario_id)
+    return resp
+
+
+@app.get("/api/dados")
+def dados(req: Request, arm: Armazenamento = Depends(armazenamento)):
+    u = _usuario_da_sessao(req, arm)
+    if u is None:
+        return _erro(401, "Entre com sua conta da intranet.", fechar=True)
+    corpo = consolidar(arm.meses(u.id))
+    quando = arm.ultima_atualizacao(u.id)
+    corpo["atualizado_em"] = quando.isoformat() if quando else None
+    corpo["situacao"] = u.situacao
+    corpo["usuario"] = u.usuario_intranet
+    return corpo
+
+
+@app.post("/api/sair")
+def sair():
+    resp = JSONResponse({"ok": True})
+    _fechar_sessao(resp)
+    return resp
+
+
+@app.delete("/api/conta")
+def excluir_conta(req: Request, arm: Armazenamento = Depends(armazenamento)):
+    u = _usuario_da_sessao(req, arm)
+    if u is None:
+        return _erro(401, "Entre com sua conta da intranet.", fechar=True)
+    arm.apagar_usuario(u.id)
+    resp = JSONResponse({"ok": True})
+    _fechar_sessao(resp)
+    return resp
+
+
+@app.get("/api/cron")
+def cron(req: Request, arm: Armazenamento = Depends(armazenamento),
+         disp: Disparador = Depends(disparador)):
+    segredo = os.getenv("CRON_SECRET", "")
+    recebido = req.headers.get("authorization", "")
+    if not segredo or not hmac.compare_digest(recebido.encode(), f"Bearer {segredo}".encode()):
+        return _erro(401, "não autorizado")
+    ativos = len(arm.usuarios_ativos())
+    registro = arm.criar_coleta(None, "cron")
+    if ativos == 0:
+        arm.atualizar_coleta(registro.id, "concluida", progresso="nenhum usuário ativo")
+        return {"ok": True, "usuarios": 0}
+    try:
+        disp.disparar(["--todos"], 10 + 3 * ativos)
+    except Exception as e:  # noqa: BLE001
+        arm.atualizar_coleta(registro.id, "erro", erro=f"o coletor não iniciou: {type(e).__name__}")
+        return _erro(503, "o coletor não iniciou")
+    arm.atualizar_coleta(registro.id, "concluida", progresso=f"{ativos} usuários enviados ao coletor")
+    return {"ok": True, "usuarios": ativos}
+
+
+app.mount("/", StaticFiles(directory=str(config.RAIZ / "dashboard"), html=True), name="dashboard")
