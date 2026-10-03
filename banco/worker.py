@@ -1,0 +1,102 @@
+"""Ponto de entrada da Sandbox: python -m banco.worker --coleta <id> | --todos"""
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+
+from . import cifra, config
+from .armazenamento import Armazenamento
+from .coleta import ErroColeta, SenhaInvalida, coletar_intranet
+
+
+def resumo_erro(e: BaseException, senha: str | None) -> str:
+    texto = str(e) if isinstance(e, ErroColeta) else f"{type(e).__name__}: {e}"
+    if senha:
+        texto = texto.replace(senha, "***")
+    return texto[:300]
+
+
+def executar_entrada(arm: Armazenamento, coleta_id: str, cfg: config.Config, coletor=coletar_intranet) -> None:
+    c = arm.coleta(coleta_id)
+    u = arm.usuario(c.usuario_id) if c and c.usuario_id is not None else None
+    if u is None:
+        if c:
+            arm.atualizar_coleta(coleta_id, "erro", erro="usuário não encontrado")
+        return
+    novo = u.situacao == "validando"
+    senha = None
+    logado = False
+
+    def desfazer() -> None:
+        if novo:
+            arm.apagar_usuario(u.id)
+        else:
+            arm.definir_senha_pendente(u.id, None)
+
+    def ao_logar() -> None:
+        nonlocal logado
+        logado = True
+        arm.confirmar_senha(u.id)
+        arm.atualizar_coleta(coleta_id, "coletando")
+
+    def ao_progredir(i: int, n: int, ano: int, mes: int) -> None:
+        arm.atualizar_coleta(coleta_id, "coletando", progresso=f"mês {i} de {n}")
+
+    try:
+        senha = cifra.decifrar(u.senha_pendente or u.senha_cifrada)
+        arm.atualizar_coleta(coleta_id, "validando")
+        coletor(u.usuario_intranet, senha, arm, u.id, "historico" if novo else "recentes", cfg,
+                ao_progredir=ao_progredir, ao_logar=ao_logar)
+    except SenhaInvalida:
+        desfazer()
+        arm.atualizar_coleta(coleta_id, "senha_invalida")
+    except Exception as e:  # noqa: BLE001
+        if not logado:
+            desfazer()
+        arm.atualizar_coleta(coleta_id, "erro", erro=resumo_erro(e, senha))
+    else:
+        arm.atualizar_coleta(coleta_id, "concluida")
+
+
+def executar_lote(arm: Armazenamento, cfg: config.Config, coletor=coletar_intranet) -> None:
+    for u in arm.usuarios_ativos():
+        c = arm.criar_coleta(u.id, "cron")
+        arm.atualizar_coleta(c.id, "coletando")
+        senha = None
+        try:
+            senha = cifra.decifrar(u.senha_cifrada)
+            coletor(u.usuario_intranet, senha, arm, u.id, "recentes", cfg)
+        except SenhaInvalida:
+            arm.definir_situacao(u.id, "senha_desatualizada")
+            arm.atualizar_coleta(c.id, "senha_invalida")
+        except Exception as e:  # noqa: BLE001
+            arm.atualizar_coleta(c.id, "erro", erro=resumo_erro(e, senha))
+        else:
+            arm.atualizar_coleta(c.id, "concluida")
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(prog="python -m banco.worker")
+    grupo = ap.add_mutually_exclusive_group(required=True)
+    grupo.add_argument("--coleta", help="id da coleta de entrada")
+    grupo.add_argument("--todos", action="store_true", help="lote noturno")
+    args = ap.parse_args(argv)
+    try:
+        cifra.verificar_chave()
+    except cifra.ChaveAusente as e:
+        print(e, file=sys.stderr)
+        return 2
+    from .armazenamento_pg import Postgres
+
+    arm = Postgres(os.environ["DATABASE_URL"])
+    cfg = config.carregar()
+    if args.coleta:
+        executar_entrada(arm, args.coleta, cfg)
+    else:
+        executar_lote(arm, cfg)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

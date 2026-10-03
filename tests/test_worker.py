@@ -1,0 +1,152 @@
+import pytest
+
+from banco import cifra, config
+from banco.coleta import ErroColeta, SenhaInvalida
+from banco.worker import executar_entrada, executar_lote, main, resumo_erro
+from tests.memoria import Memoria
+
+
+@pytest.fixture(autouse=True)
+def chave(monkeypatch):
+    monkeypatch.setenv("CHAVE_CIFRA", cifra.gerar_chave())
+
+
+def coletor_falso(resultado=None, erro=None, erro_depois_do_login=False):
+    chamadas = []
+
+    def coletor(usuario, senha, repo, usuario_id, modo, cfg, ao_progredir=None, ao_logar=None):
+        chamadas.append((usuario, senha, usuario_id, modo))
+        if erro and not erro_depois_do_login:
+            raise erro
+        if ao_logar:
+            ao_logar()
+        if erro:
+            raise erro
+        if ao_progredir:
+            ao_progredir(1, 1, 2026, 9)
+        repo.salvar_mes(usuario_id, {"ano": 2026, "mes": 9, "dias": [], "resumo": {"saldo_mes": 0}}, "<html/>")
+        return resultado or [(2026, 9)]
+
+    coletor.chamadas = chamadas
+    return coletor
+
+
+def cadastro(arm, nome="ana", senha="certa"):
+    u = arm.criar_usuario(nome, cifra.cifrar(senha))
+    return u, arm.criar_coleta(u.id, "entrada")
+
+
+def test_cadastro_aceito_coleta_historico(monkeypatch):
+    arm = Memoria()
+    u, c = cadastro(arm)
+    col = coletor_falso()
+    executar_entrada(arm, c.id, config.carregar(), coletor=col)
+    assert col.chamadas == [("ana", "certa", u.id, "historico")]
+    assert arm.usuario(u.id).situacao == "ativo"
+    c = arm.coleta(c.id)
+    assert (c.estado, c.progresso) == ("concluida", "mês 1 de 1")
+    assert len(arm.meses(u.id)) == 1
+
+
+def test_cadastro_com_senha_errada_apaga_usuario():
+    arm = Memoria()
+    u, c = cadastro(arm)
+    executar_entrada(arm, c.id, config.carregar(), coletor=coletor_falso(erro=SenhaInvalida()))
+    assert arm.usuario(u.id) is None
+    assert arm.coleta(c.id).estado == "senha_invalida"
+
+
+def test_troca_de_senha_usa_pendente_e_recentes():
+    arm = Memoria()
+    u, _ = cadastro(arm, senha="velha")
+    arm.confirmar_senha(u.id)
+    arm.definir_senha_pendente(u.id, cifra.cifrar("nova"))
+    c = arm.criar_coleta(u.id, "entrada")
+    col = coletor_falso()
+    executar_entrada(arm, c.id, config.carregar(), coletor=col)
+    assert col.chamadas[0][1:] == ("nova", u.id, "recentes")
+    assert cifra.decifrar(arm.usuario(u.id).senha_cifrada) == "nova"
+
+
+def test_troca_de_senha_recusada_mantem_a_antiga():
+    arm = Memoria()
+    u, _ = cadastro(arm, senha="velha")
+    arm.confirmar_senha(u.id)
+    arm.definir_senha_pendente(u.id, cifra.cifrar("errada"))
+    c = arm.criar_coleta(u.id, "entrada")
+    executar_entrada(arm, c.id, config.carregar(), coletor=coletor_falso(erro=SenhaInvalida()))
+    u = arm.usuario(u.id)
+    assert (u.situacao, u.senha_pendente) == ("ativo", None)
+    assert cifra.decifrar(u.senha_cifrada) == "velha"
+
+
+def test_erro_antes_do_login_no_cadastro_apaga_usuario_e_esconde_senha():
+    arm = Memoria()
+    u, c = cadastro(arm, senha="segredo123")
+    executar_entrada(arm, c.id, config.carregar(),
+                     coletor=coletor_falso(erro=RuntimeError("falhou com segredo123")))
+    assert arm.usuario(u.id) is None
+    c = arm.coleta(c.id)
+    assert c.estado == "erro" and "segredo123" not in c.erro and "***" in c.erro
+
+
+def test_erro_depois_do_login_mantem_usuario_ativo():
+    arm = Memoria()
+    u, c = cadastro(arm)
+    executar_entrada(arm, c.id, config.carregar(),
+                     coletor=coletor_falso(erro=ErroColeta("mes", "sumiu"), erro_depois_do_login=True))
+    assert arm.usuario(u.id).situacao == "ativo"
+    assert arm.coleta(c.id).erro == "mes: sumiu"
+
+
+def test_lote_segue_depois_de_falhas():
+    arm = Memoria()
+    ids = {}
+    for nome in ("ana", "bia", "caio"):
+        u, _ = cadastro(arm, nome=nome, senha=nome)
+        arm.confirmar_senha(u.id)
+        ids[nome] = u.id
+    def coletor(usuario, senha, repo, usuario_id, modo, cfg, ao_progredir=None, ao_logar=None):
+        assert modo == "recentes" and senha == usuario
+        if usuario == "ana":
+            raise SenhaInvalida()
+        if usuario == "bia":
+            raise TimeoutError("intranet lenta")
+        return []
+    executar_lote(arm, config.carregar(), coletor=coletor)
+    assert arm.usuario(ids["ana"]).situacao == "senha_desatualizada"
+    estados = {c.usuario_id: c.estado for c in arm.coletas.values() if c.tipo == "cron"}
+    assert estados == {ids["ana"]: "senha_invalida", ids["bia"]: "erro", ids["caio"]: "concluida"}
+
+
+def test_resumo_erro_limita_tamanho():
+    assert len(resumo_erro(RuntimeError("x" * 1000), None)) == 300
+
+
+def test_main_sem_chave_encerra_antes_de_coletar(monkeypatch):
+    monkeypatch.delenv("CHAVE_CIFRA")
+    assert main(["--todos"]) == 2
+
+
+def test_cadastro_ponta_a_ponta_com_intranet_simulada(monkeypatch, tmp_path):
+    pytest.importorskip("playwright")
+    from datetime import datetime
+    from banco import coleta, tempo
+    from tests.intranet_simulada import iniciar
+    srv = iniciar()
+    base = f"http://127.0.0.1:{srv.server_port}"
+    monkeypatch.setenv("INTRANET_LOGIN_URL", base + "/")
+    monkeypatch.setenv("INTRANET_FREQUENCIA_URL", base + "/frequencia")
+    monkeypatch.setattr(tempo, "agora", lambda: datetime(2026, 9, 30, 12, 0, tzinfo=tempo.FUSO))
+    monkeypatch.setattr(coleta, "ESPERA_LOGIN_MS", 1500)
+    try:
+        arm = Memoria()
+        u, c = cadastro(arm, nome="fulano", senha="segredo")
+        executar_entrada(arm, c.id, config.carregar())
+        assert arm.coleta(c.id).estado == "concluida"
+        assert len(arm.meses(u.id)) == 4
+        errado, c2 = cadastro(arm, nome="beltrano", senha="segredo")
+        executar_entrada(arm, c2.id, config.carregar())
+        assert arm.coleta(c2.id).estado == "senha_invalida" and arm.usuario(errado.id) is None
+    finally:
+        srv.shutdown()
