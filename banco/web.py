@@ -93,7 +93,11 @@ def entrar(dados: Entrada, arm: Armazenamento = Depends(armazenamento),
     if u:
         aberta = arm.coleta_aberta(u.id, "entrada", _agora() - COLETA_REAPROVEITADA)
         if aberta:
-            return JSONResponse({"coleta_id": aberta.id}, status_code=202)
+            # Só quem digitou a mesma senha recebe o id: ele dá acesso à sessão da conta
+            if cifra.senha_confere(senha, u.senha_pendente or u.senha_cifrada):
+                return JSONResponse({"coleta_id": aberta.id}, status_code=202)
+            return _erro(409, "Já existe uma conferência em andamento para este usuário. "
+                              "Espere alguns minutos e tente de novo.")
     if arm.tentativas_desde(nome, _agora() - JANELA_TENTATIVAS) >= MAX_TENTATIVAS:
         return _erro(429, "Muitas tentativas para este usuário. Espere uma hora e tente de novo.")
     arm.registrar_tentativa(nome)

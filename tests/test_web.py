@@ -182,3 +182,12 @@ def test_dashboard_estatico(ctx):
     cliente, arm, disp = ctx
     r = cliente.get("/")
     assert r.status_code == 200 and "Banco de horas real" in r.text
+
+
+def test_senha_diferente_durante_conferencia_nao_recebe_a_coleta_alheia(ctx):
+    cliente, arm, disp = ctx
+    legitima = entrar(cliente, "nova", "certa").json()["coleta_id"]
+    r = entrar(cliente, "nova", "chute")
+    assert r.status_code == 409 and r.json().get("coleta_id") != legitima
+    assert len(disp.chamadas) == 1
+    assert cifra.decifrar(arm.buscar_usuario("nova").senha_cifrada) == "certa"
