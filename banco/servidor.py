@@ -8,14 +8,15 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 from . import config
 from .calculo import consolidar
-from .coleta import carregar_meses, coletar
+from .coleta import carregar_meses
 
 PASTA_DASHBOARD = config.RAIZ / "dashboard"
-_trava = threading.Lock()
 
 
 def dados() -> dict:
-    return consolidar(carregar_meses())
+    corpo = consolidar(carregar_meses())
+    corpo["modo_local"] = True
+    return corpo
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -34,21 +35,6 @@ class Handler(SimpleHTTPRequestHandler):
         if self.path == "/api/dados":
             return self._json(dados())
         return super().do_GET()
-
-    def do_POST(self):
-        if self.path != "/api/atualizar":
-            return self._json({"erro": "rota inexistente"}, 404)
-        if not _trava.acquire(blocking=False):
-            return self._json({"erro": "coleta já em andamento"}, 409)
-        try:
-            coletar()
-            return self._json(dados())
-        except SystemExit as e:
-            return self._json({"erro": str(e)}, 500)
-        except Exception as e:  # noqa: BLE001
-            return self._json({"erro": f"{type(e).__name__}: {e}"}, 500)
-        finally:
-            _trava.release()
 
     def log_message(self, *args):
         pass

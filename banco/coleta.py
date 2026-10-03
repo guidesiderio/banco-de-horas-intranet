@@ -1,12 +1,12 @@
 """Login na intranet e coleta mês a mês da tela "Registro Frequência"."""
 from __future__ import annotations
 
-import json
 import os
 import re
-from datetime import date
+from collections.abc import Callable
 
-from . import config
+from . import config, tempo
+from .armazenamento import ArquivosMeses, RepositorioMeses
 from .parser import ler_pagina, normalizar
 
 MESES = ["janeiro", "fevereiro", "marco", "abril", "maio", "junho", "julho",
@@ -14,6 +14,20 @@ MESES = ["janeiro", "fevereiro", "marco", "abril", "maio", "junho", "julho",
 
 CAMPO_TEXTO = ("input:visible:not([type=password]):not([type=hidden]):not([type=submit])"
                ":not([type=button]):not([type=checkbox]):not([type=radio]):not([type=image])")
+
+ESPERA_LOGIN_MS = 20000
+USUARIO_LOCAL = 0  # o modo local guarda um único usuário em dados/
+
+
+class ErroColeta(Exception):
+    def __init__(self, etapa: str, mensagem: str):
+        super().__init__(f"{etapa}: {mensagem}")
+        self.etapa, self.mensagem = etapa, mensagem
+
+
+class SenhaInvalida(ErroColeta):
+    def __init__(self, mensagem: str = "a intranet recusou usuário ou senha"):
+        super().__init__("login", mensagem)
 
 
 def meses_entre(inicio: tuple[int, int], fim: tuple[int, int]) -> list[tuple[int, int]]:
@@ -25,27 +39,22 @@ def meses_entre(inicio: tuple[int, int], fim: tuple[int, int]) -> list[tuple[int
     return saida
 
 
-def arquivo_mes(ano: int, mes: int):
-    return config.DADOS / "meses" / f"{ano}-{mes:02d}.json"
-
-
-def salvar_mes(pagina: dict, html: str) -> None:
-    ano, mes = pagina["ano"], pagina["mes"]
-    (config.DADOS / "meses").mkdir(parents=True, exist_ok=True)
-    (config.DADOS / "html").mkdir(parents=True, exist_ok=True)
-    arquivo_mes(ano, mes).write_text(json.dumps(pagina, ensure_ascii=False, indent=1), "utf-8")
-    (config.DADOS / "html" / f"{ano}-{mes:02d}.html").write_text(html, "utf-8")
+def mes_atual_e_anterior() -> list[tuple[int, int]]:
+    hoje = tempo.hoje()
+    anterior = (hoje.year - 1, 12) if hoje.month == 1 else (hoje.year, hoje.month - 1)
+    return [anterior, (hoje.year, hoje.month)]
 
 
 def _depurar(page, nome: str) -> str:
+    if not config.DEBUG_ATIVO:
+        return ""
     config.DEBUG.mkdir(exist_ok=True)
     page.screenshot(path=str(config.DEBUG / f"{nome}.png"), full_page=True)
     (config.DEBUG / f"{nome}.html").write_text(page.content(), "utf-8")
-    return f"Veja debug/{nome}.png e debug/{nome}.html"
+    return f" Veja debug/{nome}.png e debug/{nome}.html"
 
 
-def _login(page, cfg: config.Config) -> None:
-    usuario, senha = config.credenciais()
+def _login(page, cfg: config.Config, usuario: str, senha: str) -> None:
     page.goto(cfg.login_url, wait_until="networkidle")
     campo_senha = page.locator("input[type=password]:visible").first
     if campo_senha.count() == 0:
@@ -54,12 +63,13 @@ def _login(page, cfg: config.Config) -> None:
     campo_senha.fill(senha)
     campo_senha.press("Enter")
     try:
-        page.locator("input[type=password]:visible").first.wait_for(state="detached", timeout=20000)
+        page.locator("input[type=password]:visible").first.wait_for(state="detached", timeout=ESPERA_LOGIN_MS)
     except Exception:
         pass
     page.wait_for_load_state("networkidle")
     if page.locator("input[type=password]:visible").count() > 0:
-        raise SystemExit("Login não foi concluído (usuário/senha ou captcha?). " + _depurar(page, "login"))
+        _depurar(page, "login")
+        raise SenhaInvalida()
 
 
 def _abrir_frequencia(page, cfg: config.Config) -> None:
@@ -68,7 +78,7 @@ def _abrir_frequencia(page, cfg: config.Config) -> None:
         return
     link = page.get_by_role("link", name=re.compile(r"frequ[eê]ncia", re.I)).first
     if link.count() == 0:
-        raise SystemExit("Não achei o link de Frequência. Defina INTRANET_FREQUENCIA_URL no .env. "
+        raise ErroColeta("frequencia", "não achei o link de Frequência; defina INTRANET_FREQUENCIA_URL."
                          + _depurar(page, "menu"))
     link.click()
     page.wait_for_load_state("networkidle")
@@ -78,7 +88,7 @@ def _opcoes(select) -> list[tuple[str, str]]:
     return select.evaluate("s => Array.from(s.options).map(o => [o.value, o.text])")
 
 
-def _selecionar_periodo(page, ano: int, mes: int) -> None:
+def _selects(page):
     sel_ano = sel_mes = None
     for s in page.locator("select:visible").all():
         textos = [normalizar(t) for _, t in _opcoes(s)]
@@ -87,8 +97,34 @@ def _selecionar_periodo(page, ano: int, mes: int) -> None:
         elif any(t in MESES for t in textos):
             sel_mes = s
     if not (sel_ano and sel_mes):
-        raise SystemExit("Não achei os campos de período (ano/mês). " + _depurar(page, "periodo"))
-    valor_ano = next(v for v, t in _opcoes(sel_ano) if t.strip() == str(ano))
+        raise ErroColeta("periodo", "não achei os campos de ano e mês." + _depurar(page, "periodo"))
+    return sel_ano, sel_mes
+
+
+def meses_disponiveis(page) -> list[tuple[int, int]]:
+    """Todos os (ano, mês) oferecidos nos <select>, até o mês atual."""
+    sel_ano, sel_mes = _selects(page)
+    hoje = tempo.hoje()
+    limite = (hoje.year, hoje.month)
+    saida = set()
+    for valor, texto in _opcoes(sel_ano):
+        if not re.fullmatch(r"\d{4}", texto.strip()):
+            continue
+        ano = int(texto.strip())
+        sel_ano.select_option(value=valor)
+        page.wait_for_load_state("networkidle")  # a lista de meses vem por AJAX
+        for _, nome in _opcoes(sel_mes):
+            nome = normalizar(nome)
+            if nome in MESES and (ano, MESES.index(nome) + 1) <= limite:
+                saida.add((ano, MESES.index(nome) + 1))
+    return sorted(saida)
+
+
+def _selecionar_periodo(page, ano: int, mes: int) -> None:
+    sel_ano, sel_mes = _selects(page)
+    valor_ano = next((v for v, t in _opcoes(sel_ano) if t.strip() == str(ano)), None)
+    if valor_ano is None:
+        raise ErroColeta("periodo", f"o ano {ano} não aparece na lista." + _depurar(page, "periodo"))
     sel_ano.select_option(value=valor_ano)
     # A lista de meses é recarregada por AJAX quando o ano muda
     valor_mes = None
@@ -100,7 +136,7 @@ def _selecionar_periodo(page, ano: int, mes: int) -> None:
             sel_ano.select_option(value=valor_ano)
         page.wait_for_timeout(250)
     if valor_mes is None:
-        raise SystemExit(f"O mês {mes}/{ano} não aparece na lista de meses. " + _depurar(page, "periodo"))
+        raise ErroColeta("periodo", f"o mês {mes}/{ano} não aparece na lista." + _depurar(page, "periodo"))
     sel_mes.select_option(value=valor_mes)
     botao = page.locator(
         "button:has-text('Buscar'), input[type=submit][value*='Buscar' i], "
@@ -108,64 +144,93 @@ def _selecionar_periodo(page, ano: int, mes: int) -> None:
     ).first
     botao.click()
     page.wait_for_load_state("networkidle")
-    alvo = f"Registro Mensal - {mes}/{ano}"
     try:
         page.get_by_text(re.compile(rf"Registro Mensal\s*-\s*0?{mes}\s*/\s*{ano}")).first.wait_for(timeout=15000)
     except Exception:
-        raise SystemExit(f"A página não mostrou '{alvo}'. " + _depurar(page, f"mes-{ano}-{mes:02d}"))
+        raise ErroColeta("mes", f"a página não mostrou 'Registro Mensal - {mes}/{ano}'."
+                         + _depurar(page, f"mes-{ano}-{mes:02d}")) from None
+
+
+def _escolher_meses(page, repo: RepositorioMeses, usuario_id: int, modo: str,
+                    cfg: config.Config) -> list[tuple[int, int]]:
+    if modo == "historico":
+        return meses_disponiveis(page)
+    recentes = mes_atual_e_anterior()
+    if modo == "recentes":
+        return recentes
+    hoje = tempo.hoje()
+    todos = meses_entre(cfg.inicio, (hoje.year, hoje.month))
+    if modo == "tudo":
+        return todos
+    if modo == "pendentes":
+        # Mês atual e anterior sempre são recoletados (justificativas podem mudar)
+        return [m for m in todos if m in recentes or not repo.tem_mes(usuario_id, *m)]
+    raise ValueError(f"modo de coleta desconhecido: {modo}")
+
+
+def coletar_intranet(usuario: str, senha: str, repo: RepositorioMeses, usuario_id: int, modo: str,
+                     cfg: config.Config,
+                     ao_progredir: Callable[[int, int, int, int], None] | None = None,
+                     ao_logar: Callable[[], None] | None = None) -> list[tuple[int, int]]:
+    from playwright.sync_api import sync_playwright
+
+    if not cfg.login_url:
+        raise ErroColeta("configuracao", "defina INTRANET_LOGIN_URL")
+    coletados = []
+    with sync_playwright() as p:
+        navegador = p.chromium.launch(headless=not cfg.mostrar_navegador,
+                                      executable_path=os.getenv("CHROMIUM_PATH") or None)
+        try:
+            page = navegador.new_page()
+            _login(page, cfg, usuario, senha)
+            if ao_logar:
+                ao_logar()
+            _abrir_frequencia(page, cfg)
+            pendentes = _escolher_meses(page, repo, usuario_id, modo, cfg)
+            for i, (ano, mes) in enumerate(pendentes, 1):
+                if ao_progredir:
+                    ao_progredir(i, len(pendentes), ano, mes)
+                _selecionar_periodo(page, ano, mes)
+                html = page.content()
+                pagina = ler_pagina(html)
+                pagina["ano"], pagina["mes"] = ano, mes
+                if not pagina["dias"] and not pagina["resumo"]:
+                    _depurar(page, f"vazio-{ano}-{mes:02d}")
+                    continue
+                repo.salvar_mes(usuario_id, pagina, html)
+                coletados.append((ano, mes))
+        finally:
+            navegador.close()
+    return coletados
 
 
 def coletar(tudo: bool = False) -> list[tuple[int, int]]:
-    from playwright.sync_api import sync_playwright
-
-    cfg = config.carregar()
-    if not cfg.login_url:
-        raise SystemExit("Defina INTRANET_LOGIN_URL no arquivo .env")
-    hoje = date.today()
-    atual = (hoje.year, hoje.month)
-    anterior = (hoje.year - 1, 12) if hoje.month == 1 else (hoje.year, hoje.month - 1)
-    pendentes = [
-        (a, m) for a, m in meses_entre(cfg.inicio, atual)
-        # Mês atual e anterior sempre são recoletados (justificativas podem mudar)
-        if tudo or (a, m) in (atual, anterior) or not arquivo_mes(a, m).exists()
-    ]
-    coletados = []
-    with sync_playwright() as p:
-        caminho = os.getenv("CHROMIUM_PATH") or None
-        navegador = p.chromium.launch(headless=not cfg.mostrar_navegador, executable_path=caminho)
-        page = navegador.new_page()
-        _login(page, cfg)
-        _abrir_frequencia(page, cfg)
-        for ano, mes in pendentes:
-            print(f"Coletando {mes:02d}/{ano}...", flush=True)
-            _selecionar_periodo(page, ano, mes)
-            html = page.content()
-            pagina = ler_pagina(html)
-            pagina["ano"], pagina["mes"] = ano, mes
-            if not pagina["dias"] and not pagina["resumo"]:
-                print(f"  aviso: nada lido em {mes:02d}/{ano}. " + _depurar(page, f"vazio-{ano}-{mes:02d}"))
-            salvar_mes(pagina, html)
-            coletados.append((ano, mes))
-        navegador.close()
-    return coletados
+    """Coleta local: um usuário, credenciais do cofre do sistema ou do .env."""
+    usuario, senha = config.credenciais()
+    try:
+        return coletar_intranet(
+            usuario, senha, ArquivosMeses(config.DADOS), USUARIO_LOCAL,
+            "tudo" if tudo else "pendentes", config.carregar(),
+            ao_progredir=lambda i, n, ano, mes: print(f"Coletando {mes:02d}/{ano} ({i} de {n})...", flush=True),
+        )
+    except ErroColeta as e:
+        raise SystemExit(f"Coleta falhou em {e}") from None
 
 
 def importar(caminhos: list[str]) -> None:
     """Lê páginas salvas manualmente (Ctrl+S no navegador)."""
     from pathlib import Path
 
+    repo = ArquivosMeses(config.DADOS)
     for caminho in caminhos:
         html = Path(caminho).read_text("utf-8", errors="replace")
         pagina = ler_pagina(html)
         if not pagina["ano"]:
             print(f"{caminho}: não achei 'Registro Mensal - M/AAAA', ignorado")
             continue
-        salvar_mes(pagina, html)
+        repo.salvar_mes(USUARIO_LOCAL, pagina, html)
         print(f"{caminho}: {pagina['mes']:02d}/{pagina['ano']} com {len(pagina['dias'])} dias")
 
 
 def carregar_meses() -> list[dict]:
-    pasta = config.DADOS / "meses"
-    if not pasta.exists():
-        return []
-    return [json.loads(f.read_text("utf-8")) for f in sorted(pasta.glob("*.json"))]
+    return ArquivosMeses(config.DADOS).meses(USUARIO_LOCAL)

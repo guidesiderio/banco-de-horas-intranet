@@ -13,6 +13,8 @@ SERVICO_COFRE = "banco-de-horas-intranet"
 
 load_dotenv(RAIZ / ".env")
 
+DEBUG_ATIVO = os.getenv("DEBUG") == "1"
+
 
 @dataclass
 class Config:
