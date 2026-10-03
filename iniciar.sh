@@ -4,7 +4,7 @@ cd "$(dirname "$0")"
 if [ ! -d .venv ]; then
   echo "Primeira execução: preparando o ambiente..."
   python3 -m venv .venv
-  .venv/bin/python -m pip install -q -r requirements.txt
+  .venv/bin/python -m pip install -q -r requirements-worker.txt
   .venv/bin/python -m playwright install chromium
 fi
 if [ ! -f .env ]; then

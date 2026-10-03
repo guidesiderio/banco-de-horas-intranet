@@ -1,4 +1,8 @@
-playwright>=1.40
 beautifulsoup4>=4.12
-keyring>=24
 python-dotenv>=1.0
+tzdata>=2024.1
+cryptography>=42
+psycopg[binary]>=3.2
+fastapi>=0.115
+itsdangerous>=2.2
+vercel>=0.11,<0.12

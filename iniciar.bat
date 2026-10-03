@@ -3,7 +3,7 @@ cd /d "%~dp0"
 if not exist .venv (
   echo Primeira execucao: preparando o ambiente...
   python -m venv .venv || goto :erro
-  .venv\Scripts\python -m pip install -q -r requirements.txt || goto :erro
+  .venv\Scripts\python -m pip install -q -r requirements-worker.txt || goto :erro
   .venv\Scripts\python -m playwright install chromium || goto :erro
 )
 if not exist .env (

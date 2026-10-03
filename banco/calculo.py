@@ -15,6 +15,8 @@ from __future__ import annotations
 
 from datetime import date
 
+from . import tempo
+
 
 def tempo_bruto(batidas: list[int]) -> int:
     """Soma dos pares entrada/saída. Uma batida sem par (dia em aberto) é ignorada."""
@@ -49,7 +51,7 @@ def calcular_mes(pagina: dict) -> dict:
         # "Em Aberto" = faltou a batida de saída; o dia de hoje ainda pode ser fechado
         "dias_sem_saida": [
             d["dia"] for d in dias
-            if d["em_aberto"] and date(pagina["ano"], pagina["mes"], d["dia"]) != date.today()
+            if d["em_aberto"] and date(pagina["ano"], pagina["mes"], d["dia"]) != tempo.hoje()
         ],
         "trabalhadas_sistema": trabalhadas,
         "trabalhadas_real": trabalhadas + excedente,
