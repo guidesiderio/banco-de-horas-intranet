@@ -7,275 +7,583 @@
 <link rel="icon" href="data:,">
 <script src="vendor/chart.umd.js"></script>
 <style>
+@font-face { font-family: "JetBrains Mono"; src: url(vendor/fonts/jetbrains-mono.woff2) format("woff2"); font-weight: 100 800; font-display: swap; }
+
 :root {
   color-scheme: light;
-  --bg: #f4f3ef;
-  --surface-1: #fcfcfb;
-  --border: #e2e0da;
-  --text-primary: #0b0b0b;
-  --text-secondary: #52514e;
-  --text-muted: #7a7974;
-  --grid: #ebe9e4;
-  --series-1: #2a78d6;
-  --series-2: #eb6834;
-  --good: #1a7f37;
-  --critical: #c62828;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    color-scheme: dark;
-    --bg: #121211;
-    --surface-1: #1a1a19;
-    --border: #2e2e2b;
-    --text-primary: #ffffff;
-    --text-secondary: #c3c2b7;
-    --text-muted: #8f8e86;
-    --grid: #2a2a27;
-    --series-1: #3987e5;
-    --series-2: #d95926;
-    --good: #4cc26b;
-    --critical: #ff6b6b;
-  }
-}
-:root[data-theme="dark"] {
-  color-scheme: dark;
-  --bg: #121211; --surface-1: #1a1a19; --border: #2e2e2b;
-  --text-primary: #ffffff; --text-secondary: #c3c2b7; --text-muted: #8f8e86;
-  --grid: #2a2a27; --series-1: #3987e5; --series-2: #d95926;
-  --good: #4cc26b; --critical: #ff6b6b;
+  --papel: #f3eedf;
+  --grade: #e6dfcb;
+  --tinta: #23211c;
+  --tinta-2: #5c574b;
+  --mostarda: #f2c230;
+  --mostarda-clara: #f7e2a2;
+  --hachura: #b8b09e;
+  --negativo: #b23a2a;
+  --ok: #b9c94a;
+  --mono: "JetBrains Mono", Consolas, monospace;
+  --borda: 2px solid var(--tinta);
+  --sombra: 4px 4px 0 var(--tinta);
 }
 * { box-sizing: border-box; }
+html { background: #e9e3d1; }
 body {
-  margin: 0; background: var(--bg); color: var(--text-primary);
-  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  margin: 0; color: var(--tinta); background: #e9e3d1;
+  font: 400 14px/1.5 var(--mono);
+  -webkit-font-smoothing: antialiased;
 }
-main { max-width: 1100px; margin: 0 auto; padding: 24px 16px 48px; }
-header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
-h1 { font-size: 22px; margin: 0; }
-h2 { font-size: 15px; margin: 0 0 12px; }
-.sub { color: var(--text-secondary); margin: 4px 0 0; }
-button, select {
-  font: inherit; color: var(--text-primary); background: var(--surface-1);
-  border: 1px solid var(--border); border-radius: 8px; padding: 7px 12px; cursor: pointer;
+button, select { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--mostarda); outline-offset: 2px; box-shadow: 0 0 0 5px var(--tinta); }
+
+/* Folha técnica: moldura com carimbos e papel quadriculado */
+.folha {
+  position: relative; max-width: 1280px; margin: 0 auto; padding: 34px 44px 40px;
+  background-color: var(--papel);
+  background-image:
+    linear-gradient(var(--grade) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grade) 1px, transparent 1px);
+  background-size: 24px 24px;
+  background-position: -1px -1px;
+  min-height: 100vh;
 }
-button.primario { background: var(--series-1); color: #fff; border-color: transparent; }
-button:disabled { opacity: .6; cursor: wait; }
-.card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
-.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr)); gap: 12px; margin: 20px 0; }
-.kpi .rotulo { color: var(--text-secondary); font-size: 13px; }
-.kpi .valor { font-size: 28px; font-weight: 650; font-variant-numeric: tabular-nums; margin-top: 4px; }
-.kpi .nota { color: var(--text-muted); font-size: 12px; margin-top: 2px; }
-.pos { color: var(--good); } .neg { color: var(--critical); }
-.grade { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
-.grafico { position: relative; height: 280px; }
-.linha-titulo { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 12px; }
-.linha-titulo h2 { margin: 0; }
-.legenda { display: flex; gap: 16px; color: var(--text-secondary); font-size: 13px; margin-bottom: 8px; }
-.legenda i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
-.tabela-wrap { overflow-x: auto; }
-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
-th { color: var(--text-secondary); font-weight: 600; font-size: 13px; }
-td.num, th.num { text-align: right; }
-tr.fds td { color: var(--text-muted); }
-.aviso { padding: 12px 14px; border-radius: 10px; border: 1px solid var(--critical); color: var(--critical); margin-top: 16px; display: none; white-space: pre-wrap; }
-.vazio { color: var(--text-secondary); }
-footer { color: var(--text-muted); font-size: 12px; margin-top: 20px; }
+.carimbo { position: absolute; font: 500 11px/1 var(--mono); letter-spacing: .04em; color: var(--tinta-2); text-transform: uppercase; }
+.carimbo.ne { top: 12px; left: 44px; } .carimbo.nd { top: 12px; right: 44px; }
+.carimbo.se { bottom: 14px; left: 44px; } .carimbo.sd { bottom: 14px; right: 44px; }
+.carimbo.lateral { right: 12px; top: 50%; writing-mode: vertical-rl; transform: translateY(-50%); }
+.moldura { position: absolute; inset: 28px 30px 32px; border: 1px solid var(--tinta); pointer-events: none; }
+.moldura::before, .moldura::after { content: ""; position: absolute; width: 14px; height: 14px; border: 0 solid var(--tinta); }
+.moldura::before { top: -6px; left: -6px; border-top-width: 3px; border-left-width: 3px; }
+.moldura::after { bottom: -6px; right: -6px; border-bottom-width: 3px; border-right-width: 3px; }
+
+.conteudo { position: relative; padding: 26px 18px 10px; }
+
+/* Topo */
+.topo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 34px; }
+.marca { display: flex; align-items: center; gap: 12px; }
+.marca .logo { width: 38px; height: 38px; background: var(--mostarda); border: var(--borda); box-shadow: 3px 3px 0 var(--tinta); display: grid; place-items: center; }
+.marca strong { font-size: 17px; letter-spacing: -.01em; }
+.marca small { display: block; color: var(--tinta-2); font-size: 12px; }
+.botao {
+  background: var(--mostarda); border: var(--borda); box-shadow: var(--sombra);
+  padding: 9px 16px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 10px;
+}
+.botao:hover { background: #f5cd4f; }
+.botao:active { transform: translate(3px, 3px); box-shadow: 1px 1px 0 var(--tinta); }
+.botao:disabled { cursor: wait; background: var(--mostarda-clara); }
+.ponto { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--tinta); background: var(--ok); flex: none; }
+.ponto.cinza { background: var(--hachura); }
+.ponto.alerta { background: var(--negativo); }
+
+/* Títulos de seção com selo numerado */
+.secao { margin-top: 56px; }
+.secao:first-of-type { margin-top: 0; }
+.titulo-secao { display: inline-flex; align-items: center; gap: 12px; margin: 0 0 22px; padding-bottom: 8px; border-bottom: var(--borda); font-size: 20px; font-weight: 800; text-transform: uppercase; letter-spacing: .02em; }
+.selo { background: var(--mostarda); border: 1.5px solid var(--tinta); font-size: 13px; font-weight: 700; padding: 2px 7px; }
+
+/* Painéis com aba no topo */
+.painel { position: relative; background: var(--papel); border: var(--borda); box-shadow: var(--sombra); padding: 30px 18px 16px; min-width: 0; }
+.painel.liso { box-shadow: none; }
+.aba { position: absolute; top: -2px; left: -2px; background: var(--papel); border: var(--borda); padding: 3px 10px; font-size: 13px; }
+.aba b { text-transform: uppercase; margin-right: 6px; }
+.legenda-fig { margin-top: 10px; font-size: 12px; color: var(--tinta-2); }
+
+/* 01: saldo geral */
+.saldo { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(280px, 1fr); gap: 28px; align-items: start; }
+.saldo .painel { padding-top: 40px; }
+.saldo-rotulo { font-size: 13px; color: var(--tinta-2); }
+.saldo-numero { font-size: clamp(52px, 8.4vw, 112px); font-weight: 800; letter-spacing: -.045em; line-height: .95; margin: 6px 0 18px; font-variant-numeric: tabular-nums; }
+.faixa { display: inline-block; background: var(--mostarda); border: 1.5px solid var(--tinta); padding: 6px 14px; font-size: clamp(16px, 2vw, 22px); font-weight: 700; }
+.saldo-texto { max-width: 60ch; margin: 18px 0 0; font-size: 14px; }
+.saldo-texto .neg { font-weight: 700; }
+
+.status { display: grid; gap: 10px; }
+.status h3 { margin: 0 0 4px; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; }
+.linha-status { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; align-items: baseline; border: 1.5px solid var(--tinta); background: var(--papel); padding: 8px 10px; }
+.linha-status .nome { font-size: 12px; color: var(--tinta-2); }
+.linha-status .valor { font-weight: 700; font-variant-numeric: tabular-nums; }
+.linha-status .barra { grid-column: 1 / -1; font-size: 13px; letter-spacing: -.02em; white-space: pre; }
+
+/* 02: mês a mês */
+.grade-meses { display: grid; grid-template-columns: minmax(0, 1fr); gap: 30px; }
+.grafico { position: relative; height: 340px; }
+.legenda { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 12px; margin-bottom: 12px; }
+.legenda i { display: inline-block; width: 14px; height: 12px; border: 1.5px solid var(--tinta); margin-right: 6px; vertical-align: -1px; }
+.legenda i.hach { background: repeating-linear-gradient(135deg, var(--tinta) 0 1.5px, var(--papel) 1.5px 5px); }
+.legenda i.amarelo { background: var(--mostarda); }
+.legenda i.linha { height: 0; border-width: 2px 0 0; border-style: dashed; width: 18px; vertical-align: 3px; }
+
+.rolagem { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 13px; }
+th { text-align: left; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; padding: 8px 10px; border-bottom: var(--borda); white-space: nowrap; }
+td { padding: 9px 10px; border-bottom: 1px solid var(--hachura); white-space: nowrap; }
+tbody tr:hover td { background: rgba(242, 194, 48, .14); }
+tfoot td { border-top: var(--borda); border-bottom: 0; font-weight: 700; }
+.num { text-align: right; }
+.neg { color: var(--negativo); }
+.mes-btn { display: inline-flex; align-items: center; gap: 8px; background: var(--papel); border: 1.5px solid var(--tinta); padding: 3px 8px; cursor: pointer; font-weight: 700; }
+.mes-btn:hover { background: var(--mostarda-clara); }
+tr.atual .mes-btn { background: var(--mostarda); box-shadow: 2px 2px 0 var(--tinta); }
+.andamento { font-size: 11px; color: var(--tinta-2); margin-left: 8px; }
+/* barra divergente: hachura para negativo, mostarda para positivo */
+.diverge { position: relative; width: 200px; height: 14px; border-left: 1px dashed var(--hachura); border-right: 1px dashed var(--hachura); }
+.diverge::before { content: ""; position: absolute; left: 50%; top: -3px; bottom: -3px; border-left: 1.5px solid var(--tinta); }
+.diverge span { position: absolute; top: 2px; bottom: 2px; border: 1.5px solid var(--tinta); }
+.diverge span.pos { background: var(--mostarda); }
+.diverge span.negb { background: repeating-linear-gradient(135deg, var(--tinta) 0 1.2px, var(--papel) 1.2px 4px); }
+
+/* 03: sem saída, como a lista de ações */
+.sem-saida { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 340px); gap: 28px; align-items: start; }
+.acoes { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.acao { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; background: var(--papel); border: var(--borda); box-shadow: 3px 3px 0 var(--tinta); padding: 10px 12px; text-align: left; cursor: pointer; }
+.acao:hover { background: var(--mostarda-clara); }
+.acao:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--tinta); }
+.acao .seta { font-weight: 800; font-size: 16px; }
+.acao strong { display: block; font-size: 14px; }
+.acao small { color: var(--tinta-2); font-size: 12px; }
+.nota-lateral { border-left: 3px solid var(--mostarda); padding: 2px 0 2px 14px; font-size: 13px; }
+.nota-lateral p { margin: 0 0 10px; }
+.vazio { font-size: 14px; color: var(--tinta-2); }
+
+/* 04: dia a dia */
+.cabeca-dias { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 22px; }
+.cabeca-dias .titulo-secao { margin: 0; }
+.seletor { display: inline-flex; border: var(--borda); box-shadow: 3px 3px 0 var(--tinta); }
+.seletor label { background: var(--tinta); color: var(--papel); padding: 7px 10px; font-size: 12px; font-weight: 700; text-transform: uppercase; }
+.seletor select { border: 0; background: var(--papel); padding: 6px 10px; font-weight: 700; cursor: pointer; border-radius: 0; }
+.dias { display: grid; gap: 30px; }
+.chip { display: inline-block; background: var(--negativo); color: var(--papel); font-size: 11px; font-weight: 700; padding: 1px 6px; margin-right: 8px; }
+tr.fds td { color: #9a9383; }
+
+.aviso { display: none; margin-bottom: 28px; border-color: var(--negativo); box-shadow: 4px 4px 0 var(--negativo); }
+.aviso .aba { border-color: var(--negativo); color: var(--negativo); }
+.aviso p { margin: 0; white-space: pre-wrap; }
+
+.rodape { margin-top: 60px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px; align-items: end; }
+.rodape p { margin: 0; font-size: 12px; color: var(--tinta-2); max-width: 70ch; }
+.rodape .faixa { font-size: 15px; }
+
+@media (max-width: 900px) {
+  .saldo, .sem-saida { grid-template-columns: minmax(0, 1fr); }
+  .rodape { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+  .folha { padding: 30px 16px 36px; }
+  .moldura { inset: 24px 8px 28px; }
+  .carimbo.ne, .carimbo.se { left: 16px; } .carimbo.nd, .carimbo.sd { right: 16px; }
+  .carimbo.lateral { display: none; }
+  .conteudo { padding: 22px 6px 6px; }
+  .painel { padding: 34px 12px 12px; }
+  .grafico { height: 280px; }
+  .aba span { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .botao:active, .acao:active { transform: none; } }
 </style>
 </head>
 <body>
-<main>
-  <header>
-    <div>
-      <h1>Banco de horas real</h1>
-      <p class="sub">Saldo da intranet somado ao tempo que o limite diário descartou</p>
-    </div>
-    <button id="atualizar" class="primario">Atualizar da intranet</button>
-  </header>
-  <div id="aviso" class="aviso"></div>
+<div class="folha">
+  <div class="moldura" aria-hidden="true"></div>
+  <span class="carimbo ne">Projeto: banco-de-horas-real</span>
+  <span class="carimbo nd" id="carimboFolha">Folha: --</span>
+  <span class="carimbo se">Fonte: intranet TJ-PI, registro de frequência</span>
+  <span class="carimbo sd" id="carimboLeitura">Leitura: --</span>
+  <span class="carimbo lateral">Estágio TJ-PI / banco de horas real</span>
 
-  <section class="kpis" id="kpis"></section>
-
-  <section class="grade">
-    <div class="card">
-      <h2>Saldo por mês</h2>
-      <div class="legenda">
-        <span><i style="background:var(--series-1)"></i>Sistema (com limite diário)</span>
-        <span><i style="background:var(--series-2)"></i>Real (sem limite)</span>
+  <div class="conteudo">
+    <header class="topo">
+      <div class="marca">
+        <div class="logo" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="#23211c" stroke-width="2"><circle cx="10" cy="10" r="8"/><path d="M10 5v5l3.5 2"/></svg>
+        </div>
+        <div><strong>Banco de horas real</strong><small>para estagiários do TJ-PI</small></div>
       </div>
-      <div class="grafico"><canvas id="graficoMeses"></canvas></div>
+      <button id="atualizar" class="botao"><span>Atualizar da intranet</span><span class="ponto" aria-hidden="true"></span></button>
+    </header>
+
+    <div id="aviso" class="painel aviso" role="alert">
+      <span class="aba"><b>Erro</b><span>a coleta não terminou</span></span>
+      <p id="avisoTexto"></p>
     </div>
 
-    <div class="card">
-      <div class="linha-titulo">
-        <h2 id="tituloDias">Dia a dia</h2>
-        <select id="seletorMes" aria-label="Mês"></select>
+    <section class="secao" aria-labelledby="t1">
+      <h2 class="titulo-secao" id="t1"><span class="selo">01</span>Saldo geral</h2>
+      <div class="saldo">
+        <div class="painel">
+          <span class="aba"><b>Real</b><span>com todas as horas que você trabalhou</span></span>
+          <div class="saldo-rotulo" id="saldoPeriodo">Carregando</div>
+          <div class="saldo-numero" id="saldoNumero">--:--:--</div>
+          <span class="faixa" id="saldoFaixa">lendo dados</span>
+          <p class="saldo-texto" id="saldoTexto"></p>
+        </div>
+        <div class="status" id="status"></div>
       </div>
-      <div class="legenda">
-        <span><i style="background:var(--series-1)"></i>Contado pelo sistema</span>
-        <span><i style="background:var(--series-2)"></i>Acima do limite (não contado)</span>
-      </div>
-      <div class="grafico"><canvas id="graficoDias"></canvas></div>
-    </div>
+    </section>
 
-    <div class="card">
-      <h2>Detalhe do mês</h2>
-      <div class="tabela-wrap"><table id="tabelaDias"></table></div>
-    </div>
-  </section>
-  <footer id="rodape"></footer>
-</main>
+    <section class="secao" aria-labelledby="t2">
+      <h2 class="titulo-secao" id="t2"><span class="selo">02</span>Mês a mês</h2>
+      <div class="grade-meses">
+        <div class="painel">
+          <span class="aba"><b>Saldo</b><span>de cada mês, em horas</span></span>
+          <div class="legenda">
+            <span><i class="hach"></i>Sistema, com limite de 5h por dia</span>
+            <span><i class="amarelo"></i>Real, sem limite</span>
+            <span><i class="linha"></i>Acumulado real</span>
+          </div>
+          <div class="grafico"><canvas id="graficoMeses" aria-label="Saldo de cada mês, sistema e real, com o acumulado"></canvas></div>
+          <div class="legenda-fig" id="legendaMeses"></div>
+        </div>
+        <div class="painel">
+          <span class="aba"><b>Consolidado</b><span>clique no mês para ver os dias</span></span>
+          <div class="rolagem"><table id="tabelaMeses"></table></div>
+          <div class="legenda-fig">Barra em amarelo: mês positivo. Barra hachurada: mês negativo. O traço vertical é o zero.</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="secao" id="sem-saida" aria-labelledby="t3">
+      <h2 class="titulo-secao" id="t3"><span class="selo">03</span>Dias sem batida de saída</h2>
+      <div class="sem-saida">
+        <div class="acoes" id="acoes"></div>
+        <div class="nota-lateral">
+          <p>Quando falta a batida de saída, a intranet marca o dia como "Em Aberto" e conta zero horas.</p>
+          <p>Para recuperar essas horas, peça a correção em "Justificar Ponto Ausente", na tela de Registro Frequência.</p>
+          <p id="notaUltimo"></p>
+        </div>
+      </div>
+    </section>
+
+    <section class="secao" id="dia-a-dia" aria-labelledby="t4">
+      <div class="cabeca-dias">
+        <h2 class="titulo-secao" id="t4"><span class="selo">04</span><span id="tituloDias">Dia a dia</span></h2>
+        <div class="seletor"><label for="seletorMes">Mês</label><select id="seletorMes"></select></div>
+      </div>
+      <div class="dias">
+        <div class="painel">
+          <span class="aba"><b>Horas</b><span>por dia</span></span>
+          <div class="legenda">
+            <span><i class="hach"></i>Contado pelo sistema</span>
+            <span><i class="amarelo"></i>Acima de 5h, não contado</span>
+          </div>
+          <div class="grafico"><canvas id="graficoDias" aria-label="Horas por dia do mês escolhido"></canvas></div>
+          <div class="legenda-fig" id="legendaDias"></div>
+        </div>
+        <div class="painel">
+          <span class="aba"><b>Registro</b><span>batidas e cálculo de cada dia</span></span>
+          <div class="rolagem"><table id="tabelaDias"></table></div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="rodape">
+      <p>Saldo real do mês = saldo do mês na intranet + tempo acima de 5h por dia. O saldo geral soma os saldos reais de todos os meses, porque a intranet zera o saldo a cada mês. Feriados, abonos e ausências seguem a conta da intranet.</p>
+      <span class="faixa">suas horas, contadas inteiras</span>
+    </footer>
+  </div>
+</div>
 
 <script>
-const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const MESES = ["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"];
+const MESES_LONGOS = ["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
+const MENOS = "−";
+const TINTA = "#23211c", MOSTARDA = "#f2c230", PAPEL = "#f3eedf", HACHURA = "#b8b09e";
 
+const p2 = n => String(n).padStart(2, "0");
 function fmt(seg, sinal = false) {
   const neg = seg < 0; seg = Math.abs(Math.round(seg));
   const h = Math.floor(seg / 3600), m = Math.floor(seg % 3600 / 60), s = seg % 60;
-  const p = n => String(n).padStart(2, "0");
-  return (neg ? "-" : (sinal && seg > 0 ? "+" : "")) + `${p(h)}:${p(m)}:${p(s)}`;
+  return (neg ? MENOS : (sinal && seg > 0 ? "+" : "")) + `${p2(h)}:${p2(m)}:${p2(s)}`;
 }
-const hhmm = seg => { const p = n => String(n).padStart(2, "0"); return `${p(Math.floor(seg/3600))}:${p(Math.floor(seg%3600/60))}`; };
-const classe = seg => seg > 0 ? "pos" : seg < 0 ? "neg" : "";
+const hm = seg => `${Math.floor(Math.abs(seg) / 3600)}h${p2(Math.floor(Math.abs(seg) % 3600 / 60))}`;
+const hhmm = seg => `${p2(Math.floor(seg / 3600))}:${p2(Math.floor(seg % 3600 / 60))}`;
+const neg = seg => seg < 0 ? "neg" : "";
 const rotuloMes = m => `${MESES[m.mes - 1]}/${String(m.ano).slice(2)}`;
-
-let DADOS = null, gMeses = null, gDias = null;
-
-function kpi(rotulo, valor, nota, cls = "") {
-  return `<div class="card kpi"><div class="rotulo">${rotulo}</div>
-    <div class="valor ${cls}">${valor}</div><div class="nota">${nota}</div></div>`;
+const dataDia = (m, dia) => `${p2(dia)}/${p2(m.mes)}/${String(m.ano).slice(2)}`;
+const hoje = new Date();
+const emAndamento = m => m.ano === hoje.getFullYear() && m.mes === hoje.getMonth() + 1;
+function barraTexto(frac, largura = 12) {
+  const n = Math.round(Math.max(0, Math.min(1, frac)) * largura);
+  return `[${"|".repeat(n)}${"-".repeat(largura - n)}] ${Math.round(frac * 100)}%`;
 }
 
-function renderKpis() {
-  const t = DADOS.totais;
-  document.getElementById("kpis").innerHTML =
-    kpi("Saldo acumulado real", fmt(t.saldo_acumulado_real, true), "sistema + horas descartadas", classe(t.saldo_acumulado_real)) +
-    kpi("Saldo acumulado no sistema", fmt(t.saldo_acumulado_sistema, true), "como aparece na intranet", classe(t.saldo_acumulado_sistema)) +
-    kpi("Horas acima do limite", fmt(t.excedente_total), `${t.dias_com_excedente} dias passaram de 5h`) +
-    kpi("Total trabalhado real", hhmm(t.trabalhadas_real), `sistema contou ${hhmm(t.trabalhadas_sistema)}`);
+let DADOS = null, gMeses = null, gDias = null, lidoEm = new Date();
+
+Chart.defaults.font.family = "'JetBrains Mono', Consolas, monospace";
+Chart.defaults.font.size = 11;
+Chart.defaults.color = TINTA;
+
+function hachura() {
+  const c = document.createElement("canvas"); c.width = c.height = 6;
+  const x = c.getContext("2d");
+  x.fillStyle = PAPEL; x.fillRect(0, 0, 6, 6);
+  x.strokeStyle = TINTA; x.lineWidth = 1.2;
+  x.beginPath(); x.moveTo(0, 6); x.lineTo(6, 0); x.moveTo(-3, 3); x.lineTo(3, -3); x.moveTo(3, 9); x.lineTo(9, 3); x.stroke();
+  return x.createPattern(c, "repeat");
 }
+
+// Chamadas com linha guia, como as anotações da folha técnica
+const chamadas = {
+  id: "chamadas",
+  afterDatasetsDraw(chart, _a, opts) {
+    const { ctx, chartArea } = chart;
+    for (const c of opts.itens || []) {
+      const el = chart.getDatasetMeta(c.dataset).data[c.indice]; if (!el) continue;
+      const acima = c.valor >= 0;
+      const x0 = el.x, y0 = acima ? el.y : el.y;
+      const dx = x0 > (chartArea.left + chartArea.right) / 2 ? -46 : 46;
+      const x1 = x0 + dx, y1 = acima ? Math.max(chartArea.top + 22, y0 - 34) : Math.min(chartArea.bottom - 26, y0 + 34);
+      ctx.save();
+      ctx.strokeStyle = TINTA; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.lineTo(x1 + (dx > 0 ? 10 : -10), y1); ctx.stroke();
+      ctx.fillStyle = TINTA; ctx.beginPath(); ctx.arc(x0, y0, 2.5, 0, Math.PI * 2); ctx.fill();
+      ctx.textAlign = dx > 0 ? "left" : "right"; ctx.textBaseline = "middle";
+      const tx = x1 + (dx > 0 ? 14 : -14);
+      ctx.font = "700 11px 'JetBrains Mono'";
+      const larg = Math.max(ctx.measureText(c.titulo).width, ctx.measureText(c.sub).width) + 8;
+      ctx.fillStyle = PAPEL; ctx.strokeStyle = TINTA; ctx.lineWidth = 1.2;
+      const bx = dx > 0 ? tx - 4 : tx - larg + 4;
+      ctx.fillRect(bx, y1 - 16, larg, 32); ctx.strokeRect(bx, y1 - 16, larg, 32);
+      ctx.fillStyle = TINTA;
+      ctx.fillText(c.titulo, tx, y1 - 7);
+      ctx.font = "400 11px 'JetBrains Mono'"; ctx.fillText(c.sub, tx, y1 + 7);
+      ctx.restore();
+    }
+  },
+};
 
 function opcoesBase() {
-  const grid = css("--grid"), txt = css("--text-secondary");
   return {
     responsive: true, maintainAspectRatio: false, animation: false,
+    layout: { padding: { top: 26, bottom: 4 } },
     interaction: { mode: "index", intersect: false },
-    plugins: { legend: { display: false } },
+    plugins: {
+      legend: { display: false },
+      tooltip: {
+        backgroundColor: PAPEL, titleColor: TINTA, bodyColor: TINTA, footerColor: TINTA,
+        borderColor: TINTA, borderWidth: 2, cornerRadius: 0, padding: 10, displayColors: false,
+        titleFont: { weight: "700", size: 12 }, bodyFont: { size: 11 }, footerFont: { size: 11, weight: "400" },
+      },
+    },
     scales: {
-      x: { grid: { display: false }, ticks: { color: txt }, border: { color: grid } },
-      y: { grid: { color: grid }, border: { display: false },
-           ticks: { color: txt, callback: v => `${v}h` } },
+      x: { grid: { display: false }, border: { color: TINTA, width: 2 }, ticks: { font: { size: 11, weight: "500" } } },
+      y: { grid: { color: "#e2dbc6" }, border: { color: TINTA, width: 2 }, ticks: { callback: v => `${v}h` } },
     },
   };
 }
 
-function barra(cor) {
-  return { backgroundColor: cor, borderRadius: 4, borderSkipped: "start",
-           borderColor: css("--surface-1"), borderWidth: 0, maxBarThickness: 36 };
+function renderSaldo() {
+  const t = DADOS.totais, ms = DADOS.meses;
+  const periodo = `${rotuloMes(ms[0])} a ${rotuloMes(ms[ms.length - 1])}`;
+  document.getElementById("saldoPeriodo").textContent = `Seu saldo somando ${ms.length} meses, de ${periodo}`;
+  const n = document.getElementById("saldoNumero");
+  n.textContent = fmt(t.saldo_acumulado_real, true); n.className = `saldo-numero ${neg(t.saldo_acumulado_real)}`;
+  document.getElementById("saldoFaixa").textContent = `a intranet mostra ${fmt(t.saldo_acumulado_sistema, true)}`;
+  document.getElementById("saldoTexto").innerHTML =
+    `A diferença são ${hm(t.excedente_total)} que você trabalhou além de 5h por dia, em ${t.dias_com_excedente} dias, e que a intranet descartou. ` +
+    (t.saldo_acumulado_real >= 0
+      ? "Com essas horas de volta, você fecha o período no positivo."
+      : `Mesmo com essas horas, faltam <span class="neg">${hm(t.saldo_acumulado_real)}</span> para zerar.`);
+  document.getElementById("carimboFolha").textContent = `Folha: ${rotuloMes(ms[ms.length - 1])}`;
+}
+
+function renderStatus() {
+  const t = DADOS.totais, ms = DADOS.meses;
+  const dias = ms.flatMap(m => m.dias);
+  const trabalhados = dias.filter(d => d.batidas.length > 0).length;
+  const comSaida = trabalhados - t.dias_sem_saida;
+  const linha = (nome, valor, frac, ponto) => `<div class="linha-status">
+      <span class="nome">${nome}</span><span class="valor">${valor}</span>
+      <span class="barra">${barraTexto(frac)}</span></div>`;
+  document.getElementById("status").innerHTML = `<h3>Status do período</h3>` +
+    linha("Meses no positivo", `${t.meses_positivos} de ${ms.length}`, t.meses_positivos / ms.length) +
+    linha("Dias acima de 5h", `${t.dias_com_excedente} de ${trabalhados}`, trabalhados ? t.dias_com_excedente / trabalhados : 0) +
+    linha("Dias com saída batida", `${comSaida} de ${trabalhados}`, trabalhados ? comSaida / trabalhados : 0) +
+    linha("Horas que a intranet contou", `${hm(t.trabalhadas_sistema)} de ${hm(t.trabalhadas_real)}`, t.trabalhadas_real ? t.trabalhadas_sistema / t.trabalhadas_real : 0);
 }
 
 function renderMeses() {
-  const ms = DADOS.meses;
-  const op = opcoesBase();
-  op.plugins.tooltip = { callbacks: { label: c => `${c.dataset.label}: ${fmt(c.raw * 3600, true)}` } };
+  const ms = DADOS.meses, op = opcoesBase();
+  let melhor = 0, pior = 0;
+  ms.forEach((m, i) => { if (m.saldo_mes_real > ms[melhor].saldo_mes_real) melhor = i; if (m.saldo_mes_real < ms[pior].saldo_mes_real) pior = i; });
+  op.plugins.tooltip.callbacks = {
+    title: c => rotuloMes(ms[c[0].dataIndex]),
+    label: c => `${c.dataset.label}: ${fmt(c.raw * 3600, true)}`,
+  };
+  op.plugins.chamadas = { itens: [
+    { dataset: 1, indice: melhor, valor: 1, titulo: "MELHOR MÊS", sub: `(${fmt(ms[melhor].saldo_mes_real, true)})` },
+    { dataset: 1, indice: pior, valor: -1, titulo: "PIOR MÊS", sub: `(${fmt(ms[pior].saldo_mes_real, true)})` },
+  ] };
   gMeses?.destroy();
   gMeses = new Chart(document.getElementById("graficoMeses"), {
     type: "bar",
+    plugins: [chamadas],
     data: {
       labels: ms.map(rotuloMes),
       datasets: [
-        { label: "Sistema", data: ms.map(m => m.saldo_mes_sistema / 3600), ...barra(css("--series-1")) },
-        { label: "Real", data: ms.map(m => m.saldo_mes_real / 3600), ...barra(css("--series-2")) },
+        { label: "Sistema", data: ms.map(m => m.saldo_mes_sistema / 3600), backgroundColor: hachura(),
+          borderColor: TINTA, borderWidth: 1.5, borderRadius: 0, maxBarThickness: 28, order: 2 },
+        { label: "Real", data: ms.map(m => m.saldo_mes_real / 3600), backgroundColor: MOSTARDA,
+          borderColor: TINTA, borderWidth: 1.5, borderRadius: 0, maxBarThickness: 28, order: 2 },
+        { label: "Acumulado real", type: "line", data: ms.map(m => m.saldo_acumulado_real / 3600),
+          borderColor: TINTA, backgroundColor: PAPEL, borderWidth: 2, borderDash: [6, 4],
+          pointStyle: "rect", pointRadius: 4, pointBorderWidth: 2, pointHoverRadius: 6, tension: 0, order: 1 },
       ],
     },
     options: op,
   });
+  document.getElementById("legendaMeses").textContent =
+    `fig. 02: ${ms.length} meses, de ${rotuloMes(ms[0])} a ${rotuloMes(ms[ms.length - 1])}. A linha tracejada é o saldo geral mês após mês.`;
+
+  const escala = Math.max(1, ...ms.map(m => Math.abs(m.saldo_mes_real)));
+  const sel = +document.getElementById("seletorMes").value;
+  const barra = s => {
+    const w = Math.abs(s) / escala * 50;
+    return s >= 0 ? `<span class="pos" style="left:50%;width:${w}%"></span>` : `<span class="negb" style="left:${50 - w}%;width:${w}%"></span>`;
+  };
+  const linhas = ms.map((m, i) => ({ m, i })).reverse().map(({ m, i }) => `
+    <tr class="${i === sel ? "atual" : ""}">
+      <td><button class="mes-btn" data-mes="${i}" aria-label="Ver os dias de ${rotuloMes(m)}">${rotuloMes(m)}</button>${emAndamento(m) ? '<span class="andamento">em andamento</span>' : ""}</td>
+      <td class="num ${neg(m.saldo_mes_sistema)}">${fmt(m.saldo_mes_sistema, true)}</td>
+      <td class="num">${m.excedente ? fmt(m.excedente, true) : ""}</td>
+      <td class="num ${neg(m.saldo_mes_real)}">${fmt(m.saldo_mes_real, true)}</td>
+      <td><div class="diverge" aria-hidden="true">${barra(m.saldo_mes_real)}</div></td>
+      <td class="num ${neg(m.saldo_acumulado_real)}">${fmt(m.saldo_acumulado_real, true)}</td>
+      <td class="num ${m.dias_sem_saida.length ? "neg" : ""}">${m.dias_sem_saida.length || ""}</td>
+    </tr>`).join("");
+  const t = DADOS.totais;
+  document.getElementById("tabelaMeses").innerHTML = `
+    <thead><tr><th>Mês</th><th class="num">Intranet</th><th class="num">Acima de 5h</th><th class="num">Real do mês</th>
+    <th>Posição</th><th class="num">Saldo geral</th><th class="num">Sem saída</th></tr></thead>
+    <tbody>${linhas}</tbody>
+    <tfoot><tr><td>Total</td><td class="num ${neg(t.saldo_acumulado_sistema)}">${fmt(t.saldo_acumulado_sistema, true)}</td>
+    <td class="num">${fmt(t.excedente_total, true)}</td>
+    <td class="num ${neg(t.saldo_acumulado_real)}">${fmt(t.saldo_acumulado_real, true)}</td><td></td><td></td>
+    <td class="num">${t.dias_sem_saida || ""}</td></tr></tfoot>`;
+}
+
+function semSaida() {
+  return DADOS.meses.flatMap((m, i) => m.dias_sem_saida.map(n => ({ m, i, d: m.dias.find(x => x.dia === n) }))).reverse();
+}
+
+function renderSemSaida() {
+  const lista = semSaida();
+  document.getElementById("acoes").innerHTML = lista.length
+    ? lista.map(({ m, i, d }) => `<button class="acao" data-mes="${i}" aria-label="Ver ${dataDia(m, d.dia)} no dia a dia">
+        <span class="seta" aria-hidden="true">&#8594;</span>
+        <span><strong>${dataDia(m, d.dia)} ${d.semana.toLowerCase()}</strong>
+        <small>${d.batidas.length > 1 ? "batidas" : "entrada"} ${d.batidas.map(hhmm).join(" ") || "nenhuma"}, sem saída</small></span>
+        <span class="ponto alerta" aria-hidden="true"></span></button>`).join("")
+    : `<p class="vazio">Nenhum dia ficou em aberto no período. Todas as saídas foram batidas.</p>`;
+  document.getElementById("notaUltimo").textContent = lista.length
+    ? `São ${lista.length} dias no período. O mais recente é ${dataDia(lista[0].m, lista[0].d.dia)}.` : "";
 }
 
 function renderDias(idx) {
-  const m = DADOS.meses[idx];
-  document.getElementById("tituloDias").textContent = `Dia a dia, ${rotuloMes(m)}`;
-  const dias = m.dias;
+  const m = DADOS.meses[idx], dias = m.dias;
+  document.getElementById("tituloDias").textContent = `Dia a dia, ${MESES_LONGOS[m.mes - 1]} de ${m.ano}`;
+  document.querySelectorAll("#tabelaMeses tbody tr").forEach(tr =>
+    tr.classList.toggle("atual", +tr.querySelector(".mes-btn").dataset.mes === idx));
+
   const op = opcoesBase();
   op.scales.x.stacked = true; op.scales.y.stacked = true;
-  op.plugins.tooltip = { callbacks: {
-    title: c => { const d = dias[c[0].dataIndex]; return `${d.dia} ${d.semana}`; },
+  op.plugins.tooltip.callbacks = {
+    title: c => { const d = dias[c[0].dataIndex]; return `${dataDia(m, d.dia)} ${d.semana}`; },
     label: c => `${c.dataset.label}: ${fmt(c.raw * 3600)}`,
-    footer: c => { const d = dias[c[0].dataIndex]; return `Batidas: ${d.batidas.map(hhmm).join("  ") || "nenhuma"}`; },
-  } };
+    footer: c => {
+      const d = dias[c[0].dataIndex];
+      const b = `Batidas: ${d.batidas.map(hhmm).join(" ") || "nenhuma"}`;
+      return m.dias_sem_saida.includes(d.dia) ? `${b}\nSem batida de saída` : b;
+    },
+  };
   gDias?.destroy();
   gDias = new Chart(document.getElementById("graficoDias"), {
     type: "bar",
     data: {
       labels: dias.map(d => d.dia),
       datasets: [
-        { label: "Contado", data: dias.map(d => d.trabalhado_sistema / 3600), ...barra(css("--series-1")), borderRadius: 0 },
-        { label: "Acima do limite", data: dias.map(d => d.excedente / 3600), ...barra(css("--series-2")) },
+        { label: "Contado", data: dias.map(d => d.trabalhado_sistema / 3600), backgroundColor: hachura(), borderColor: TINTA, borderWidth: 1.5, borderRadius: 0, maxBarThickness: 24 },
+        { label: "Acima de 5h", data: dias.map(d => d.excedente / 3600), backgroundColor: MOSTARDA, borderColor: TINTA, borderWidth: 1.5, borderRadius: 0, maxBarThickness: 24 },
       ],
     },
     options: op,
   });
+  const comExc = dias.filter(d => d.excedente > 0).length;
+  document.getElementById("legendaDias").textContent =
+    `fig. 04: ${comExc} dias acima de 5h, somando ${fmt(m.excedente)}. Saldo real do mês ${fmt(m.saldo_mes_real, true)}.`;
 
   const linhas = [...dias].reverse().map(d => {
     const fds = /s[áa]b|dom/i.test(d.semana);
+    const aberto = m.dias_sem_saida.includes(d.dia);
     return `<tr class="${fds ? "fds" : ""}">
-      <td>${d.dia} ${d.semana}</td>
+      <td>${p2(d.dia)} ${d.semana.toLowerCase()}</td>
       <td>${d.batidas.map(hhmm).join("  ")}</td>
-      <td class="num">${d.em_aberto ? "Em aberto" : fmt(d.trabalhado_sistema)}</td>
+      <td class="num">${d.em_aberto ? "em aberto" : fmt(d.trabalhado_sistema)}</td>
       <td class="num">${fmt(d.bruto)}</td>
-      <td class="num ${d.excedente ? "pos" : ""}">${d.excedente ? fmt(d.excedente, true) : ""}</td>
-      <td>${d.info || ""}</td></tr>`;
+      <td class="num">${d.excedente ? fmt(d.excedente, true) : ""}</td>
+      <td>${aberto ? '<span class="chip">sem saída</span>' : ""}${d.info || ""}</td></tr>`;
   }).join("");
   document.getElementById("tabelaDias").innerHTML = `
-    <thead><tr><th>Dia</th><th>Batidas</th><th class="num">Sistema</th><th class="num">Bruto</th>
-    <th class="num">Excedente</th><th>Informações</th></tr></thead>
+    <thead><tr><th>Dia</th><th>Batidas</th><th class="num">Intranet</th><th class="num">Bruto</th>
+    <th class="num">Acima de 5h</th><th>Observação</th></tr></thead>
     <tbody>${linhas}</tbody>
-    <tfoot><tr><th>Mês</th><th></th><th class="num">${fmt(m.trabalhadas_sistema)}</th>
-    <th class="num">${fmt(m.trabalhadas_real)}</th><th class="num">${fmt(m.excedente, true)}</th>
-    <th>saldo sistema ${fmt(m.saldo_mes_sistema, true)} · real ${fmt(m.saldo_mes_real, true)}</th></tr></tfoot>`;
+    <tfoot><tr><td>Mês</td><td></td><td class="num">${fmt(m.trabalhadas_sistema)}</td>
+    <td class="num">${fmt(m.trabalhadas_real)}</td><td class="num">${fmt(m.excedente, true)}</td>
+    <td>intranet <span class="${neg(m.saldo_mes_sistema)}">${fmt(m.saldo_mes_sistema, true)}</span>, real <span class="${neg(m.saldo_mes_real)}">${fmt(m.saldo_mes_real, true)}</span></td></tr></tfoot>`;
+}
+
+function irParaMes(idx) {
+  document.getElementById("seletorMes").value = idx;
+  renderDias(idx);
+  document.getElementById("dia-a-dia").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
 }
 
 function render() {
+  document.getElementById("carimboLeitura").textContent =
+    `Leitura: ${lidoEm.toLocaleDateString("pt-BR")} ${lidoEm.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`;
   if (!DADOS.meses.length) {
-    document.getElementById("kpis").innerHTML =
-      `<div class="card vazio">Nenhum mês coletado. Clique em "Atualizar da intranet" ou rode <code>python -m banco coletar</code>.</div>`;
+    document.getElementById("saldoPeriodo").textContent = "Nenhum mês coletado ainda";
+    document.getElementById("saldoNumero").textContent = "--:--:--";
+    document.getElementById("saldoFaixa").textContent = "clique em Atualizar da intranet";
     return;
   }
-  renderKpis();
-  renderMeses();
   const sel = document.getElementById("seletorMes");
   const atual = sel.value;
   sel.innerHTML = DADOS.meses.map((m, i) => `<option value="${i}">${rotuloMes(m)}</option>`).join("");
   sel.value = atual && DADOS.meses[atual] ? atual : DADOS.meses.length - 1;
+  renderSaldo();
+  renderStatus();
+  renderMeses();
+  renderSemSaida();
   renderDias(+sel.value);
-  document.getElementById("rodape").textContent =
-    `${DADOS.meses.length} meses carregados · atualizado em ${new Date().toLocaleString("pt-BR")}`;
 }
 
 function aviso(msg) {
-  const el = document.getElementById("aviso");
-  el.textContent = msg || ""; el.style.display = msg ? "block" : "none";
+  document.getElementById("avisoTexto").textContent = msg || "";
+  document.getElementById("aviso").style.display = msg ? "block" : "none";
 }
 
 async function carregar() {
-  DADOS = await (await fetch("/api/dados")).json();
+  const [r] = await Promise.all([fetch("/api/dados"), document.fonts.ready]);
+  DADOS = await r.json(); lidoEm = new Date();
   render();
 }
 
 document.getElementById("seletorMes").addEventListener("change", e => renderDias(+e.target.value));
+document.getElementById("tabelaMeses").addEventListener("click", e => {
+  const b = e.target.closest(".mes-btn"); if (b) irParaMes(+b.dataset.mes);
+});
+document.getElementById("acoes").addEventListener("click", e => {
+  const b = e.target.closest(".acao"); if (b) irParaMes(+b.dataset.mes);
+});
 document.getElementById("atualizar").addEventListener("click", async e => {
-  const b = e.target; b.disabled = true; b.textContent = "Coletando..."; aviso("");
+  const b = e.currentTarget, rot = b.querySelector("span"), pt = b.querySelector(".ponto");
+  b.disabled = true; rot.textContent = "Coletando da intranet"; pt.className = "ponto cinza"; aviso("");
   try {
     const r = await fetch("/api/atualizar", { method: "POST" });
     const j = await r.json();
     if (!r.ok) throw new Error(j.erro);
-    DADOS = j; render();
-  } catch (err) { aviso("Falha na coleta: " + err.message); }
-  finally { b.disabled = false; b.textContent = "Atualizar da intranet"; }
+    DADOS = j; lidoEm = new Date(); render();
+  } catch (err) { aviso(`${err.message}\nOs números abaixo são da última coleta.`); pt.className = "ponto alerta"; }
+  finally { b.disabled = false; rot.textContent = "Atualizar da intranet"; if (pt.className === "ponto cinza") pt.className = "ponto"; }
 });
-matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => DADOS && render());
-carregar().catch(err => aviso("Não consegui ler os dados: " + err.message));
+carregar().catch(err => aviso("Não consegui ler os dados salvos: " + err.message));
 </script>
 </body>
 </html>
