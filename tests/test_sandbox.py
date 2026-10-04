@@ -32,3 +32,9 @@ def test_dependencias_do_chromium_usam_o_playwright_do_usuario():
     # Na imagem (Ubuntu), o pip instala no site do usuário e "sudo python3" não acha o pacote
     for comando in sandbox.PREPARO_SISTEMA:
         assert 'PYTHONPATH="$PW"' in comando and "sudo env" in comando
+
+
+def test_worker_desliga_a_sandbox_ao_terminar():
+    # A imagem não tem shutdown; encerrar o sandbox-init (PID 1) para a VM (teste de 2026-10-03)
+    script = sandbox.comando_worker(["--todos"])[1]
+    assert script.endswith("sudo kill -TERM 1") and "shutdown" not in script

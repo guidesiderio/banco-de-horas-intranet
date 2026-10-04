@@ -50,7 +50,7 @@ def politica_rede(database_url: str):
 
 
 def comando_worker(args: list[str]) -> list[str]:
-    script = f'cd {PASTA_APP} && {PYTHON} -m banco.worker "$@"; sudo shutdown -h now || true'
+    script = f'cd {PASTA_APP} && {PYTHON} -m banco.worker "$@"; sudo kill -TERM 1'
     return ["-c", script, "worker", *args]
 
 
