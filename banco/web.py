@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hmac
 import os
+from collections.abc import Iterator
 from datetime import datetime, timedelta, timezone
 
 from fastapi import Depends, FastAPI, Request
@@ -28,10 +29,14 @@ MINUTOS_ENTRADA = 15
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
 
-def armazenamento() -> Armazenamento:
+def armazenamento() -> Iterator[Armazenamento]:
     from .armazenamento_pg import Postgres
 
-    return Postgres(os.environ["DATABASE_URL"])
+    arm = Postgres(os.environ["DATABASE_URL"])
+    try:
+        yield arm
+    finally:
+        arm.fechar()
 
 
 def disparador() -> Disparador:

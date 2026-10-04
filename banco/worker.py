@@ -106,10 +106,13 @@ def main(argv: list[str] | None = None) -> int:
 
     arm = Postgres(os.environ["DATABASE_URL"])
     cfg = config.carregar()
-    if args.coleta:
-        executar_entrada(arm, args.coleta, cfg)
-    else:
-        executar_lote(arm, cfg)
+    try:
+        if args.coleta:
+            executar_entrada(arm, args.coleta, cfg)
+        else:
+            executar_lote(arm, cfg)
+    finally:
+        arm.fechar()
     return 0
 
 

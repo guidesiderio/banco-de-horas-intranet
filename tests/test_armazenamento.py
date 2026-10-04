@@ -20,7 +20,12 @@ def _postgres():
 
 @pytest.fixture(params=["memoria", "postgres"])
 def arm(request):
-    return Memoria() if request.param == "memoria" else _postgres()
+    if request.param == "memoria":
+        yield Memoria()
+        return
+    pg = _postgres()
+    yield pg
+    pg.fechar()
 
 
 def pagina(ano, mes, saldo=0):

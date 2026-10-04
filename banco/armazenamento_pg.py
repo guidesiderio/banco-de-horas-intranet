@@ -33,17 +33,32 @@ def _coleta(l: dict | None) -> Coleta | None:
 
 
 class Postgres:
+    """Uma conexão por instância, aberta na primeira consulta: a API cria uma instância
+    por requisição e o worker uma por execução. Feche com fechar()."""
+
     def __init__(self, url: str):
         self.url = url
+        self._con: psycopg.Connection | None = None
+
+    def _conexao(self) -> psycopg.Connection:
+        # Conexão caída (o Neon derruba as paradas) é trocada antes da consulta seguinte.
+        # A consulta que falhou não é repetida: um insert poderia ficar duplicado
+        if self._con is None or self._con.closed or self._con.broken:
+            self._con = psycopg.connect(self.url, autocommit=True, row_factory=dict_row)
+        return self._con
+
+    def fechar(self) -> None:
+        if self._con is not None:
+            self._con.close()
+            self._con = None
 
     def _sql(self, sql: str, params: tuple | None = None, uma: bool = False, todas: bool = False):
-        with psycopg.connect(self.url, autocommit=True, row_factory=dict_row) as con:
-            cur = con.execute(sql, params)
-            if uma:
-                return cur.fetchone()
-            if todas:
-                return cur.fetchall()
-            return None
+        cur = self._conexao().execute(sql, params)
+        if uma:
+            return cur.fetchone()
+        if todas:
+            return cur.fetchall()
+        return None
 
     def criar_esquema(self) -> None:
         with psycopg.connect(self.url, autocommit=True) as con:
