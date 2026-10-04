@@ -72,3 +72,13 @@ def test_mes_sem_registro_depois_do_primeiro_com_dados_e_erro(intranet, monkeypa
     with pytest.raises(ErroColeta) as e:
         coletar_intranet("fulano", "segredo", Memoria(), 1, "historico", intranet)
     assert e.value.etapa == "mes" and "9/2025" in str(e.value)
+
+
+def test_mes_zerado_conta_como_antes_do_estagio():
+    # Formato real de 9/2025 na intranet: dias listados, nenhuma batida, meta 0
+    from banco.coleta import antes_do_estagio
+    zerado = {"dias": [{"dia": 1, "batidas": []}], "resumo": {"meta_mensal": 0, "saldo_mes": 0}}
+    com_meta = {"dias": [{"dia": 1, "batidas": []}], "resumo": {"meta_mensal": 324000, "saldo_mes": -324000}}
+    com_batida = {"dias": [{"dia": 1, "batidas": ["07:00:00"]}], "resumo": {"meta_mensal": 0, "saldo_mes": 0}}
+    assert antes_do_estagio(zerado)
+    assert not antes_do_estagio(com_meta) and not antes_do_estagio(com_batida)

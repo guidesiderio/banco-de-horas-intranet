@@ -166,6 +166,11 @@ def _selecionar_periodo(page, ano: int, mes: int) -> None:
                          + _depurar(page, f"mes-{ano}-{mes:02d}")) from None
 
 
+def antes_do_estagio(pagina: dict) -> bool:
+    """Mês que a intranet oferece, mas sem meta e sem batidas (antes do início do estágio)."""
+    return not pagina["resumo"].get("meta_mensal") and not any(d.get("batidas") for d in pagina["dias"])
+
+
 def _escolher_meses(page, repo: RepositorioMeses, usuario_id: int, modo: str,
                     cfg: config.Config) -> list[tuple[int, int]]:
     if modo == "historico":
@@ -218,6 +223,8 @@ def coletar_intranet(usuario: str, senha: str, repo: RepositorioMeses, usuario_i
                 pagina["ano"], pagina["mes"] = ano, mes
                 if not pagina["dias"] and not pagina["resumo"]:
                     _depurar(page, f"vazio-{ano}-{mes:02d}")
+                    continue
+                if modo == "historico" and not coletados and antes_do_estagio(pagina):
                     continue
                 repo.salvar_mes(usuario_id, pagina, html)
                 coletados.append((ano, mes))
