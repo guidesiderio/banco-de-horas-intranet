@@ -160,3 +160,36 @@ def test_quem_tem_sessao_volta_ao_proprio_painel_no_ultimo_mes(site, pagina):
     expect(pagina.locator("#conta")).to_be_visible()
     # Sem voltar o seletor ao último mês, o índice 5 do exemplo mostraria agosto de novo
     expect(pagina.locator("#tituloDias")).to_have_text("Dia a dia, setembro de 2026")
+
+
+def test_exemplo_fica_indisponivel_durante_a_espera_do_409(site, pagina):
+    base, arm, disp = site
+    # Outra conferência em andamento para o mesmo usuário, com outra senha: a entrada recebe 409 e espera
+    u = arm.criar_usuario("nova", cifra.cifrar("outra"))
+    arm.criar_coleta(u.id, "entrada")
+    pagina.goto(base + "/")
+    pagina.fill("#formEntrada input[name=usuario]", "nova")
+    pagina.fill("#formEntrada input[name=senha]", "certa")
+    pagina.click("#formEntrada button[type=submit]")
+    expect(pagina.locator("#erroEntrada")).to_contain_text("Já existe uma conferência em andamento")
+    expect(pagina.locator("#verExemplo")).to_be_hidden()
+
+
+def test_historico_nao_tira_a_tela_da_coleta_durante_a_entrada(site, pagina):
+    base, arm, disp = site
+    pagina.goto(base + "/")
+    pagina.click("#verExemplo")
+    expect(pagina.locator("#faixaExemplo")).to_be_visible()
+    pagina.go_back()
+    expect(pagina.locator("#abertura")).to_be_visible()
+    pagina.fill("#formEntrada input[name=usuario]", "nova")
+    pagina.fill("#formEntrada input[name=senha]", "certa")
+    pagina.click("#formEntrada button[type=submit]")
+    expect(pagina.locator("#painelColeta")).to_be_visible()
+    pagina.go_forward()
+    expect(pagina).to_have_url(base + "/")
+    expect(pagina.locator("#faixaExemplo")).to_be_hidden()
+    expect(pagina.locator("#painelColeta")).to_be_visible()
+    pagina.go_back()
+    expect(pagina.locator("#painelColeta")).to_be_visible()
+    expect(pagina.locator("#formEntrada")).to_be_hidden()

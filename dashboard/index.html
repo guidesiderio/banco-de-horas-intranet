@@ -810,8 +810,13 @@ async function acompanhar(id) {
   }
 }
 
+// Durante a entrada (reenvio do 409 e acompanhamento da coleta) o exemplo fica indisponível
+let entrando = false;
+
 document.getElementById("formEntrada").addEventListener("submit", async e => {
   e.preventDefault();
+  entrando = true;
+  document.getElementById("verExemplo").hidden = true;
   const f = e.currentTarget, b = f.querySelector("button");
   b.disabled = true;
   const erro = document.getElementById("erroEntrada");
@@ -841,7 +846,11 @@ document.getElementById("formEntrada").addEventListener("submit", async e => {
     f.senha.value = "";
     if (j.ok) await carregar(); else await acompanhar(j.coleta_id);
   } catch (err) { mostrarEntrada(err.message); }
-  finally { b.disabled = false; f.removeEventListener("input", desistir); }
+  finally {
+    b.disabled = false; f.removeEventListener("input", desistir);
+    entrando = false;
+    document.getElementById("verExemplo").hidden = false;
+  }
 });
 
 document.getElementById("irEntrar").addEventListener("click", () => {
@@ -855,8 +864,14 @@ document.getElementById("verExemplo").addEventListener("click", () => {
 document.getElementById("sairExemplo").addEventListener("click", () =>
   sairDoExemplo().catch(err => aviso("Não consegui ler os dados: " + err.message)));
 // Voltar e avançar do navegador entram e saem do exemplo
-addEventListener("popstate", () =>
-  abrirPeloEndereco().catch(err => aviso("Não consegui ler os dados: " + err.message)));
+addEventListener("popstate", () => {
+  // Durante a entrada, o histórico não troca a tela: a coleta ou a espera do 409 continuam visíveis
+  if (entrando) {
+    if (location.hash === "#exemplo") history.replaceState(null, "", location.pathname + location.search);
+    return;
+  }
+  abrirPeloEndereco().catch(err => aviso("Não consegui ler os dados: " + err.message));
+});
 
 document.getElementById("sair").addEventListener("click", async () => {
   await fetch("/api/sair", { method: "POST" });
