@@ -42,7 +42,7 @@ def test_cadastro_aceito_coleta_historico(monkeypatch):
     col = coletor_falso()
     executar_entrada(arm, c.id, config.carregar(), coletor=col)
     assert col.chamadas == [("ana", "certa", u.id, "historico")]
-    assert arm.usuario(u.id).situacao == "ativo"
+    assert arm.usuario(u.id).situacao == "ativo" and arm.usuario(u.id).historico_completo
     c = arm.coleta(c.id)
     assert (c.estado, c.progresso) == ("concluida", "mês 1 de 1")
     assert len(arm.meses(u.id)) == 1
@@ -119,6 +119,7 @@ def test_lote_segue_depois_de_falhas():
     for nome in ("ana", "bia", "caio"):
         u, _ = cadastro(arm, nome=nome, senha=nome)
         arm.confirmar_senha(u.id)
+        arm.marcar_historico_completo(u.id)
         ids[nome] = u.id
     def coletor(usuario, senha, repo, usuario_id, modo, cfg, ao_progredir=None, ao_logar=None):
         assert modo == "recentes" and senha == usuario
@@ -131,6 +132,39 @@ def test_lote_segue_depois_de_falhas():
     assert arm.usuario(ids["ana"]).situacao == "senha_desatualizada"
     estados = {c.usuario_id: c.estado for c in arm.coletas.values() if c.tipo == "cron"}
     assert estados == {ids["ana"]: "senha_invalida", ids["bia"]: "erro", ids["caio"]: "concluida"}
+
+
+def test_lote_termina_historico_de_entrada_que_morreu_depois_do_login():
+    arm = Memoria()
+    u, c = cadastro(arm)
+    # O login confirmou a senha e a Sandbox morreu no meio do histórico
+    arm.confirmar_senha(u.id)
+    arm.atualizar_coleta(c.id, "erro", erro="a coleta parou de responder")
+    assert not arm.usuario(u.id).historico_completo
+    col = coletor_falso()
+    executar_lote(arm, config.carregar(), coletor=col)
+    assert col.chamadas == [("ana", "certa", u.id, "historico")]
+    assert arm.usuario(u.id).historico_completo
+    executar_lote(arm, config.carregar(), coletor=col)
+    assert col.chamadas[1][3] == "recentes"
+
+
+def test_lote_com_erro_nao_marca_historico_completo():
+    arm = Memoria()
+    u, _ = cadastro(arm)
+    arm.confirmar_senha(u.id)
+    executar_lote(arm, config.carregar(), coletor=coletor_falso(erro=TimeoutError("lenta")))
+    assert not arm.usuario(u.id).historico_completo
+
+
+def test_troca_de_senha_nao_marca_historico_completo():
+    arm = Memoria()
+    u, _ = cadastro(arm, senha="velha")
+    arm.confirmar_senha(u.id)
+    arm.definir_senha_pendente(u.id, cifra.cifrar("nova"))
+    c = arm.criar_coleta(u.id, "entrada")
+    executar_entrada(arm, c.id, config.carregar(), coletor=coletor_falso())
+    assert not arm.usuario(u.id).historico_completo
 
 
 def test_resumo_erro_limita_tamanho():

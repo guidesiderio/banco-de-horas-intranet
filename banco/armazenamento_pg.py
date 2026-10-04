@@ -21,7 +21,8 @@ def _usuario(l: dict | None) -> Usuario | None:
         return None
     pendente = l["senha_pendente"]
     return Usuario(l["id"], l["usuario_intranet"], bytes(l["senha_cifrada"]),
-                   bytes(pendente) if pendente is not None else None, l["situacao"])
+                   bytes(pendente) if pendente is not None else None, l["situacao"],
+                   l["historico_completo"])
 
 
 def _coleta(l: dict | None) -> Coleta | None:
@@ -80,8 +81,8 @@ class Postgres:
     def criar_usuario(self, usuario_intranet, senha_cifrada):
         try:
             return _usuario(self._sql(
-                "insert into usuarios (usuario_intranet, senha_cifrada, situacao) "
-                "values (%s, %s, 'validando') returning *", (usuario_intranet, senha_cifrada), uma=True))
+                "insert into usuarios (usuario_intranet, senha_cifrada, situacao, historico_completo) "
+                "values (%s, %s, 'validando', false) returning *", (usuario_intranet, senha_cifrada), uma=True))
         except psycopg.errors.UniqueViolation as e:
             raise UsuarioJaExiste(usuario_intranet) from e
 
@@ -94,6 +95,9 @@ class Postgres:
 
     def definir_situacao(self, id, situacao):
         self._sql("update usuarios set situacao = %s where id = %s", (situacao, id))
+
+    def marcar_historico_completo(self, id):
+        self._sql("update usuarios set historico_completo = true where id = %s", (id,))
 
     def apagar_usuario(self, id):
         self._sql("delete from usuarios where id = %s", (id,))

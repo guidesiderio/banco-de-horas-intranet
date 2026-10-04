@@ -58,6 +58,8 @@ def executar_entrada(arm: Armazenamento, coleta_id: str, cfg: config.Config, col
             desfazer()
         arm.atualizar_coleta(coleta_id, "erro", erro=resumo_erro(e, senha))
     else:
+        if novo:
+            arm.marcar_historico_completo(u.id)
         arm.atualizar_coleta(coleta_id, "concluida")
 
 
@@ -68,13 +70,18 @@ def executar_lote(arm: Armazenamento, cfg: config.Config, coletor=coletar_intran
         senha = None
         try:
             senha = cifra.decifrar(u.senha_cifrada)
-            coletor(u.usuario_intranet, senha, arm, u.id, "recentes", cfg)
+            # Primeira entrada que morreu depois do login (Sandbox sem tempo, por exemplo):
+            # o usuário ficou ativo sem todos os meses, e o lote termina o histórico
+            modo = "recentes" if u.historico_completo else "historico"
+            coletor(u.usuario_intranet, senha, arm, u.id, modo, cfg)
         except SenhaInvalida:
             arm.definir_situacao(u.id, "senha_desatualizada")
             arm.atualizar_coleta(c.id, "senha_invalida")
         except Exception as e:  # noqa: BLE001
             arm.atualizar_coleta(c.id, "erro", erro=resumo_erro(e, senha))
         else:
+            if not u.historico_completo:
+                arm.marcar_historico_completo(u.id)
             arm.atualizar_coleta(c.id, "concluida")
 
 

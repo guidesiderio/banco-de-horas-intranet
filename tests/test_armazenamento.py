@@ -46,6 +46,9 @@ def test_meses_separados_por_usuario_e_substituidos(arm):
 def test_usuario_novo_e_duplicado(arm):
     u = arm.criar_usuario("ana", b"cifrada")
     assert (u.situacao, u.senha_cifrada, u.senha_pendente) == ("validando", b"cifrada", None)
+    assert u.historico_completo is False
+    arm.marcar_historico_completo(u.id)
+    assert arm.usuario(u.id).historico_completo is True
     with pytest.raises(UsuarioJaExiste):
         arm.criar_usuario("ana", b"outra")
     assert arm.buscar_usuario("ana").id == u.id

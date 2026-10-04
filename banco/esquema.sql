@@ -7,6 +7,10 @@ create table if not exists usuarios (
   criado_em        timestamptz not null default now()
 );
 
+-- O padrão true vale para os usuários anteriores à coluna, que já tinham o histórico;
+-- criar_usuario grava false
+alter table usuarios add column if not exists historico_completo boolean not null default true;
+
 create table if not exists meses (
   usuario_id   bigint not null references usuarios(id) on delete cascade,
   ano_mes      text not null,

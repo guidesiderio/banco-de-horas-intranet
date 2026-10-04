@@ -63,6 +63,9 @@ class Memoria:
     def definir_situacao(self, id, situacao):
         self.usuarios[id].situacao = situacao
 
+    def marcar_historico_completo(self, id):
+        self.usuarios[id].historico_completo = True
+
     def apagar_usuario(self, id):
         self.usuarios.pop(id, None)
         for chave in [k for k in self._meses if k[0] == id]:
