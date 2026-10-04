@@ -16,6 +16,8 @@ CAMPO_TEXTO = ("input:visible:not([type=password]):not([type=hidden]):not([type=
                ":not([type=button]):not([type=checkbox]):not([type=radio]):not([type=image])")
 
 ESPERA_LOGIN_MS = 20000
+ESPERA_AJAX_MS = 10000
+ESPERA_MES_MS = 15000
 USUARIO_LOCAL = 0  # o modo local guarda um único usuário em dados/
 
 
@@ -101,6 +103,21 @@ def _selects(page):
     return sel_ano, sel_mes
 
 
+def _trocar_ano(page, sel_ano, valor: str) -> None:
+    """Escolhe o ano e espera a lista de meses daquele ano, que a intranet recarrega por AJAX.
+
+    Ler a lista logo depois de trocar o ano devolve os meses do ano anterior.
+    """
+    try:
+        with page.expect_response(lambda r: r.request.resource_type in ("xhr", "fetch"),
+                                  timeout=ESPERA_AJAX_MS):
+            sel_ano.select_option(value=valor)
+    except Exception:  # noqa: BLE001  sem AJAX: a lista já é a do ano escolhido
+        return
+    page.wait_for_load_state("networkidle")
+    page.wait_for_timeout(300)  # a resposta chega antes de o script trocar as opções
+
+
 def meses_disponiveis(page) -> list[tuple[int, int]]:
     """Todos os (ano, mês) oferecidos nos <select>, até o mês atual."""
     sel_ano, sel_mes = _selects(page)
@@ -111,8 +128,7 @@ def meses_disponiveis(page) -> list[tuple[int, int]]:
         if not re.fullmatch(r"\d{4}", texto.strip()):
             continue
         ano = int(texto.strip())
-        sel_ano.select_option(value=valor)
-        page.wait_for_load_state("networkidle")  # a lista de meses vem por AJAX
+        _trocar_ano(page, sel_ano, valor)
         for _, nome in _opcoes(sel_mes):
             nome = normalizar(nome)
             if nome in MESES and (ano, MESES.index(nome) + 1) <= limite:
@@ -125,8 +141,7 @@ def _selecionar_periodo(page, ano: int, mes: int) -> None:
     valor_ano = next((v for v, t in _opcoes(sel_ano) if t.strip() == str(ano)), None)
     if valor_ano is None:
         raise ErroColeta("periodo", f"o ano {ano} não aparece na lista." + _depurar(page, "periodo"))
-    sel_ano.select_option(value=valor_ano)
-    # A lista de meses é recarregada por AJAX quando o ano muda
+    _trocar_ano(page, sel_ano, valor_ano)
     valor_mes = None
     for tentativa in range(40):
         valor_mes = next((v for v, t in _opcoes(sel_mes) if normalizar(t) == MESES[mes - 1]), None)
@@ -145,7 +160,7 @@ def _selecionar_periodo(page, ano: int, mes: int) -> None:
     botao.click()
     page.wait_for_load_state("networkidle")
     try:
-        page.get_by_text(re.compile(rf"Registro Mensal\s*-\s*0?{mes}\s*/\s*{ano}")).first.wait_for(timeout=15000)
+        page.get_by_text(re.compile(rf"Registro Mensal\s*-\s*0?{mes}\s*/\s*{ano}")).first.wait_for(timeout=ESPERA_MES_MS)
     except Exception:
         raise ErroColeta("mes", f"a página não mostrou 'Registro Mensal - {mes}/{ano}'."
                          + _depurar(page, f"mes-{ano}-{mes:02d}")) from None
@@ -190,7 +205,14 @@ def coletar_intranet(usuario: str, senha: str, repo: RepositorioMeses, usuario_i
             for i, (ano, mes) in enumerate(pendentes, 1):
                 if ao_progredir:
                     ao_progredir(i, len(pendentes), ano, mes)
-                _selecionar_periodo(page, ano, mes)
+                try:
+                    _selecionar_periodo(page, ano, mes)
+                except ErroColeta as e:
+                    # A intranet oferece o ano inteiro, inclusive os meses antes do estágio,
+                    # que não têm "Registro Mensal". Só esses, do começo da lista, são pulados.
+                    if modo == "historico" and not coletados and e.etapa == "mes":
+                        continue
+                    raise
                 html = page.content()
                 pagina = ler_pagina(html)
                 pagina["ano"], pagina["mes"] = ano, mes

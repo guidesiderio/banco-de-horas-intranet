@@ -21,6 +21,7 @@ def intranet(monkeypatch, tmp_path):
     # A simulada oferece 2025/2026 e agosto/setembro
     monkeypatch.setattr(tempo, "agora", lambda: datetime(2026, 9, 30, 12, 0, tzinfo=tempo.FUSO))
     monkeypatch.setattr(coleta, "ESPERA_LOGIN_MS", 1500)
+    monkeypatch.setattr(coleta, "ESPERA_MES_MS", 1500)
     yield config.carregar()
     srv.shutdown()
 
@@ -41,10 +42,12 @@ def test_historico_coleta_todos_os_meses_da_lista(intranet):
     feitos = coletar_intranet("fulano", "segredo", arm, 7, "historico", intranet,
                               ao_progredir=lambda i, n, a, m: progresso.append((i, n, a, m)),
                               ao_logar=lambda: logins.append(1))
-    assert feitos == [(2025, 8), (2025, 9), (2026, 8), (2026, 9)]
+    # 2025 tem novembro e 2026 não: a lista de cada ano chega por AJAX depois da troca.
+    # Julho de 2025 aparece na lista, mas não tem registro (antes do estágio): é pulado.
+    assert feitos == [(2025, 8), (2025, 9), (2025, 11), (2026, 8), (2026, 9)]
     assert logins == [1]
-    assert progresso[0] == (1, 4, 2025, 8) and progresso[-1] == (4, 4, 2026, 9)
-    assert [p["mes"] for p in arm.meses(7)] == [8, 9, 8, 9] and arm.meses(8) == []
+    assert progresso[0] == (1, 6, 2025, 7) and progresso[-1] == (6, 6, 2026, 9)
+    assert [p["mes"] for p in arm.meses(7)] == [8, 9, 11, 8, 9] and arm.meses(8) == []
 
 
 def test_recentes_coleta_mes_atual_e_anterior(intranet):
@@ -59,3 +62,13 @@ def test_senha_errada_vira_senha_invalida_sem_chamar_ao_logar(intranet):
         coletar_intranet("fulano", "errada", Memoria(), 1, "recentes", intranet, ao_logar=lambda: logins.append(1))
     assert e.value.etapa == "login" and logins == []
     assert "errada" not in str(e.value)
+
+
+def test_mes_sem_registro_depois_do_primeiro_com_dados_e_erro(intranet, monkeypatch):
+    from banco import coleta
+    from banco.coleta import ErroColeta, coletar_intranet
+    from tests import intranet_simulada
+    monkeypatch.setattr(intranet_simulada, "SEM_REGISTRO", {("2025", "9")})
+    with pytest.raises(ErroColeta) as e:
+        coletar_intranet("fulano", "segredo", Memoria(), 1, "historico", intranet)
+    assert e.value.etapa == "mes" and "9/2025" in str(e.value)

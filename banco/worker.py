@@ -52,7 +52,9 @@ def executar_entrada(arm: Armazenamento, coleta_id: str, cfg: config.Config, col
         desfazer()
         arm.atualizar_coleta(coleta_id, "senha_invalida")
     except Exception as e:  # noqa: BLE001
-        if not logado:
+        # Cadastro que falha, mesmo depois do login, é desfeito: um usuário ativo sem histórico
+        # nunca o receberia, porque o lote noturno só coleta os dois últimos meses
+        if novo or not logado:
             desfazer()
         arm.atualizar_coleta(coleta_id, "erro", erro=resumo_erro(e, senha))
     else:

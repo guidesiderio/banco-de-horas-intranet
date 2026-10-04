@@ -90,13 +90,27 @@ def test_erro_antes_do_login_no_cadastro_apaga_usuario_e_esconde_senha():
     assert c.estado == "erro" and "segredo123" not in c.erro and "***" in c.erro
 
 
-def test_erro_depois_do_login_mantem_usuario_ativo():
+def test_erro_depois_do_login_no_cadastro_apaga_usuario():
+    # Sem isso, o usuário ficaria ativo sem histórico, e o lote só coleta os dois últimos meses
     arm = Memoria()
     u, c = cadastro(arm)
     executar_entrada(arm, c.id, config.carregar(),
                      coletor=coletor_falso(erro=ErroColeta("mes", "sumiu"), erro_depois_do_login=True))
-    assert arm.usuario(u.id).situacao == "ativo"
+    assert arm.usuario(u.id) is None and arm.meses(u.id) == []
     assert arm.coleta(c.id).erro == "mes: sumiu"
+
+
+def test_erro_depois_do_login_na_troca_de_senha_mantem_usuario_ativo():
+    arm = Memoria()
+    u, _ = cadastro(arm, senha="velha")
+    arm.confirmar_senha(u.id)
+    arm.definir_senha_pendente(u.id, cifra.cifrar("nova"))
+    c = arm.criar_coleta(u.id, "entrada")
+    executar_entrada(arm, c.id, config.carregar(),
+                     coletor=coletor_falso(erro=ErroColeta("mes", "sumiu"), erro_depois_do_login=True))
+    u = arm.usuario(u.id)
+    assert u.situacao == "ativo" and cifra.decifrar(u.senha_cifrada) == "nova"
+    assert arm.coleta(c.id).estado == "erro"
 
 
 def test_lote_segue_depois_de_falhas():
@@ -139,12 +153,13 @@ def test_cadastro_ponta_a_ponta_com_intranet_simulada(monkeypatch, tmp_path):
     monkeypatch.setenv("INTRANET_FREQUENCIA_URL", base + "/frequencia")
     monkeypatch.setattr(tempo, "agora", lambda: datetime(2026, 9, 30, 12, 0, tzinfo=tempo.FUSO))
     monkeypatch.setattr(coleta, "ESPERA_LOGIN_MS", 1500)
+    monkeypatch.setattr(coleta, "ESPERA_MES_MS", 1500)
     try:
         arm = Memoria()
         u, c = cadastro(arm, nome="fulano", senha="segredo")
         executar_entrada(arm, c.id, config.carregar())
         assert arm.coleta(c.id).estado == "concluida"
-        assert len(arm.meses(u.id)) == 4
+        assert len(arm.meses(u.id)) == 5  # 2025: ago, set, nov; 2026: ago, set
         errado, c2 = cadastro(arm, nome="beltrano", senha="segredo")
         executar_entrada(arm, c2.id, config.carregar())
         assert arm.coleta(c2.id).estado == "senha_invalida" and arm.usuario(errado.id) is None
