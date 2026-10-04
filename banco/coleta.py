@@ -18,6 +18,8 @@ CAMPO_TEXTO = ("input:visible:not([type=password]):not([type=hidden]):not([type=
 ESPERA_LOGIN_MS = 20000
 ESPERA_AJAX_MS = 10000
 ESPERA_MES_MS = 15000
+ESPERA_POS_RESPOSTA_MS = 2000
+URL_BUSCA = "DynMostraRegistroFrequencia-submit"  # POST que o botão "Buscar" faz
 USUARIO_LOCAL = 0  # o modo local guarda um único usuário em dados/
 
 
@@ -157,10 +159,18 @@ def _selecionar_periodo(page, ano: int, mes: int) -> None:
         "button:has-text('Buscar'), input[type=submit][value*='Buscar' i], "
         "input[type=button][value*='Buscar' i], a:has-text('Buscar')"
     ).first
-    botao.click()
+    # "Buscar" envia o período por AJAX e escreve a resposta em #divList. Mês sem registro
+    # volta sem "Registro Mensal"; com a resposta em mãos, basta uma espera curta
+    espera = ESPERA_MES_MS
+    try:
+        with page.expect_response(lambda r: URL_BUSCA in r.url, timeout=ESPERA_MES_MS):
+            botao.click()
+        espera = ESPERA_POS_RESPOSTA_MS
+    except Exception:  # noqa: BLE001  sem a resposta esperada: vale a espera longa
+        pass
     page.wait_for_load_state("networkidle")
     try:
-        page.get_by_text(re.compile(rf"Registro Mensal\s*-\s*0?{mes}\s*/\s*{ano}")).first.wait_for(timeout=ESPERA_MES_MS)
+        page.get_by_text(re.compile(rf"Registro Mensal\s*-\s*0?{mes}\s*/\s*{ano}")).first.wait_for(timeout=espera)
     except Exception:
         raise ErroColeta("mes", f"a página não mostrou 'Registro Mensal - {mes}/{ano}'."
                          + _depurar(page, f"mes-{ano}-{mes:02d}")) from None

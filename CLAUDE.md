@@ -62,6 +62,7 @@ SaaS: `app.py` -> `banco/web.py` (FastAPI nas funções da Vercel em `gru1`); Ne
 
 - Login fica em `https://www.tjpi.jus.br/intranet/sistema/Login`; a tela de frequência é `.../intranet/presenca/DynMostraRegistroFrequencia-expandir?id=<id>`.
 - Ao trocar o ano, a lista de meses é recarregada por AJAX (`CarregaMesesRegistroFrequencia`); a coleta espera o mês aparecer antes de selecionar.
+- "Buscar" não recarrega a página: faz um POST por AJAX para `DynMostraRegistroFrequencia-submit` e escreve a resposta em `#divList`. Mês sem registro (antes do estágio) volta sem "Registro Mensal"; a coleta espera essa resposta e só 2 s depois dela, em vez dos 15 s de `ESPERA_MES_MS`. A intranet simulada imita esse AJAX.
 - A célula do dia contém um balão oculto (`display: none`) com o horário do regime antes do número do dia; o parser usa só texto visível nas colunas Dia/Trabalhado/Informações.
 - Cada batida aparece como `HH:MM` visível e `HH:MM:SS` num balão oculto; o parser prefere a versão com segundos e descarta a duplicata. Com segundos, o bruto bate exatamente com o "Trabalhado" do sistema.
 - "Em Aberto" = faltou a batida de saída; a intranet conta zero horas no dia.

@@ -50,6 +50,18 @@ def test_historico_coleta_todos_os_meses_da_lista(intranet):
     assert [p["mes"] for p in arm.meses(7)] == [8, 9, 11, 8, 9] and arm.meses(8) == []
 
 
+def test_mes_sem_registro_nao_espera_o_tempo_todo(intranet, monkeypatch):
+    # Na intranet real, cada mês vazio do começo do histórico custava ESPERA_MES_MS inteiro
+    import time
+    from banco import coleta
+    monkeypatch.setattr(coleta, "ESPERA_MES_MS", 20000)
+    marcas = []
+    feitos = coleta.coletar_intranet("fulano", "segredo", Memoria(), 1, "historico", intranet,
+                                     ao_progredir=lambda *_: marcas.append(time.monotonic()))
+    # marcas[0] e marcas[1] cercam julho de 2025, o mês sem registro
+    assert feitos[0] == (2025, 8) and marcas[1] - marcas[0] < 8
+
+
 def test_recentes_coleta_mes_atual_e_anterior(intranet):
     from banco.coleta import coletar_intranet
     assert coletar_intranet("fulano", "segredo", Memoria(), 1, "recentes", intranet) == [(2026, 8), (2026, 9)]
