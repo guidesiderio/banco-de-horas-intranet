@@ -57,17 +57,27 @@ def test_usuario_novo_e_duplicado(arm):
 
 def test_confirmar_senha_troca_pendente(arm):
     u = arm.criar_usuario("ana", b"velha")
-    arm.confirmar_senha(u.id)
+    arm.confirmar_senha(u.id, b"velha")
     arm.definir_senha_pendente(u.id, b"nova")
-    arm.confirmar_senha(u.id)
+    arm.confirmar_senha(u.id, b"nova")
     u = arm.usuario(u.id)
     assert (u.senha_cifrada, u.senha_pendente, u.situacao) == (b"nova", None, "ativo")
+
+
+def test_confirmar_senha_mantem_pendente_de_entrada_mais_nova(arm):
+    u = arm.criar_usuario("ana", b"velha")
+    arm.confirmar_senha(u.id, b"velha")
+    arm.definir_senha_pendente(u.id, b"mais-nova")
+    # Um worker antigo, que entrou com "nova", só agora fez login
+    arm.confirmar_senha(u.id, b"nova")
+    u = arm.usuario(u.id)
+    assert (u.senha_cifrada, u.senha_pendente, u.situacao) == (b"nova", b"mais-nova", "ativo")
 
 
 def test_usuarios_ativos(arm):
     a = arm.criar_usuario("ana", b"x")
     arm.criar_usuario("bia", b"y")
-    arm.confirmar_senha(a.id)
+    arm.confirmar_senha(a.id, b"x")
     assert [u.usuario_intranet for u in arm.usuarios_ativos()] == ["ana"]
     arm.definir_situacao(a.id, "senha_desatualizada")
     assert arm.usuarios_ativos() == []

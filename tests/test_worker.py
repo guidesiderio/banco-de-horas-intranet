@@ -59,7 +59,7 @@ def test_cadastro_com_senha_errada_apaga_usuario():
 def test_troca_de_senha_usa_pendente_e_recentes():
     arm = Memoria()
     u, _ = cadastro(arm, senha="velha")
-    arm.confirmar_senha(u.id)
+    arm.confirmar_senha(u.id, u.senha_cifrada)
     arm.definir_senha_pendente(u.id, cifra.cifrar("nova"))
     c = arm.criar_coleta(u.id, "entrada")
     col = coletor_falso()
@@ -71,7 +71,7 @@ def test_troca_de_senha_usa_pendente_e_recentes():
 def test_troca_de_senha_recusada_mantem_a_antiga():
     arm = Memoria()
     u, _ = cadastro(arm, senha="velha")
-    arm.confirmar_senha(u.id)
+    arm.confirmar_senha(u.id, u.senha_cifrada)
     arm.definir_senha_pendente(u.id, cifra.cifrar("errada"))
     c = arm.criar_coleta(u.id, "entrada")
     executar_entrada(arm, c.id, config.carregar(), coletor=coletor_falso(erro=SenhaInvalida()))
@@ -103,7 +103,7 @@ def test_erro_depois_do_login_no_cadastro_apaga_usuario():
 def test_erro_depois_do_login_na_troca_de_senha_mantem_usuario_ativo():
     arm = Memoria()
     u, _ = cadastro(arm, senha="velha")
-    arm.confirmar_senha(u.id)
+    arm.confirmar_senha(u.id, u.senha_cifrada)
     arm.definir_senha_pendente(u.id, cifra.cifrar("nova"))
     c = arm.criar_coleta(u.id, "entrada")
     executar_entrada(arm, c.id, config.carregar(),
@@ -118,7 +118,7 @@ def test_lote_segue_depois_de_falhas():
     ids = {}
     for nome in ("ana", "bia", "caio"):
         u, _ = cadastro(arm, nome=nome, senha=nome)
-        arm.confirmar_senha(u.id)
+        arm.confirmar_senha(u.id, u.senha_cifrada)
         arm.marcar_historico_completo(u.id)
         ids[nome] = u.id
     def coletor(usuario, senha, repo, usuario_id, modo, cfg, ao_progredir=None, ao_logar=None):
@@ -138,7 +138,7 @@ def test_lote_termina_historico_de_entrada_que_morreu_depois_do_login():
     arm = Memoria()
     u, c = cadastro(arm)
     # O login confirmou a senha e a Sandbox morreu no meio do histórico
-    arm.confirmar_senha(u.id)
+    arm.confirmar_senha(u.id, u.senha_cifrada)
     arm.atualizar_coleta(c.id, "erro", erro="a coleta parou de responder")
     assert not arm.usuario(u.id).historico_completo
     col = coletor_falso()
@@ -152,7 +152,7 @@ def test_lote_termina_historico_de_entrada_que_morreu_depois_do_login():
 def test_lote_com_erro_nao_marca_historico_completo():
     arm = Memoria()
     u, _ = cadastro(arm)
-    arm.confirmar_senha(u.id)
+    arm.confirmar_senha(u.id, u.senha_cifrada)
     executar_lote(arm, config.carregar(), coletor=coletor_falso(erro=TimeoutError("lenta")))
     assert not arm.usuario(u.id).historico_completo
 
@@ -160,11 +160,44 @@ def test_lote_com_erro_nao_marca_historico_completo():
 def test_troca_de_senha_nao_marca_historico_completo():
     arm = Memoria()
     u, _ = cadastro(arm, senha="velha")
-    arm.confirmar_senha(u.id)
+    arm.confirmar_senha(u.id, u.senha_cifrada)
     arm.definir_senha_pendente(u.id, cifra.cifrar("nova"))
     c = arm.criar_coleta(u.id, "entrada")
     executar_entrada(arm, c.id, config.carregar(), coletor=coletor_falso())
     assert not arm.usuario(u.id).historico_completo
+
+
+def test_login_atrasado_nao_confirma_senha_de_entrada_mais_nova():
+    arm = Memoria()
+    u, _ = cadastro(arm, senha="velha")
+    arm.confirmar_senha(u.id, u.senha_cifrada)
+    arm.definir_senha_pendente(u.id, cifra.cifrar("nova"))
+    c = arm.criar_coleta(u.id, "entrada")
+    mais_nova = cifra.cifrar("chute")
+
+    def coletor(usuario, senha, repo, usuario_id, modo, cfg, ao_progredir=None, ao_logar=None):
+        # Enquanto este worker demorava a logar, outra entrada pôs outra senha pendente
+        arm.definir_senha_pendente(usuario_id, mais_nova)
+        ao_logar()
+        return []
+    executar_entrada(arm, c.id, config.carregar(), coletor=coletor)
+    u = arm.usuario(u.id)
+    assert cifra.decifrar(u.senha_cifrada) == "nova" and u.senha_pendente == mais_nova
+
+
+def test_cadastro_ativado_por_outra_entrada_nao_e_apagado():
+    arm = Memoria()
+    u, c = cadastro(arm, senha="certa")
+    arm.definir_senha_pendente(u.id, cifra.cifrar("chute"))
+
+    def coletor(usuario, senha, repo, usuario_id, modo, cfg, ao_progredir=None, ao_logar=None):
+        # A entrada anterior, com a senha certa, fez login enquanto esta conferia o chute
+        arm.confirmar_senha(usuario_id, arm.usuario(usuario_id).senha_cifrada)
+        raise SenhaInvalida()
+    executar_entrada(arm, c.id, config.carregar(), coletor=coletor)
+    u = arm.usuario(u.id)
+    assert u is not None and u.situacao == "ativo" and u.senha_pendente is None
+    assert cifra.decifrar(u.senha_cifrada) == "certa"
 
 
 def test_resumo_erro_limita_tamanho():

@@ -54,10 +54,11 @@ class Memoria:
     def definir_senha_pendente(self, id, senha_cifrada):
         self.usuarios[id].senha_pendente = senha_cifrada
 
-    def confirmar_senha(self, id):
+    def confirmar_senha(self, id, usada):
         u = self.usuarios[id]
-        if u.senha_pendente is not None:
-            u.senha_cifrada, u.senha_pendente = u.senha_pendente, None
+        u.senha_cifrada = usada
+        if u.senha_pendente == usada:
+            u.senha_pendente = None
         u.situacao = "ativo"
 
     def definir_situacao(self, id, situacao):

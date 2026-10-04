@@ -22,7 +22,7 @@ def ctx(monkeypatch):
 
 def ativo(arm, nome="ana", senha="certa"):
     u = arm.criar_usuario(nome, cifra.cifrar(senha))
-    arm.confirmar_senha(u.id)
+    arm.confirmar_senha(u.id, u.senha_cifrada)
     arm.salvar_mes(u.id, {"ano": 2026, "mes": 9, "dias": [], "resumo": {"saldo_mes": 3600}}, "<html/>")
     return arm.usuario(u.id)
 
@@ -97,7 +97,7 @@ def test_acompanhar_coleta_e_receber_sessao(ctx):
     r = cliente.get(f"/api/coleta/{cid}")
     assert r.json()["estado"] == "pendente" and "sessao" not in r.cookies
     u = arm.buscar_usuario("nova")
-    arm.confirmar_senha(u.id)
+    arm.confirmar_senha(u.id, u.senha_cifrada)
     arm.atualizar_coleta(cid, "coletando", progresso="mês 2 de 9")
     r = cliente.get(f"/api/coleta/{cid}")
     assert r.json() == {"estado": "coletando", "progresso": "mês 2 de 9", "erro": None}
@@ -158,7 +158,7 @@ def test_troca_de_senha_abandonada_depois_do_login_fica_como_esta(ctx):
     cliente, arm, disp = ctx
     u = ativo(arm)
     cid = entrar(cliente, "ana", "nova").json()["coleta_id"]
-    arm.confirmar_senha(u.id)
+    arm.confirmar_senha(u.id, arm.usuario(u.id).senha_pendente)
     arm.atualizar_coleta(cid, "coletando")
     envelhecer(arm, cid)
     cliente.get("/api/cron", headers=CRON)

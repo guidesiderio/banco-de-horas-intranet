@@ -89,9 +89,12 @@ class Postgres:
     def definir_senha_pendente(self, id, senha_cifrada):
         self._sql("update usuarios set senha_pendente = %s where id = %s", (senha_cifrada, id))
 
-    def confirmar_senha(self, id):
-        self._sql("update usuarios set senha_cifrada = coalesce(senha_pendente, senha_cifrada), "
-                  "senha_pendente = null, situacao = 'ativo' where id = %s", (id,))
+    def confirmar_senha(self, id, usada):
+        # A senha que a intranet aceitou passa a valer; uma pendente diferente é de uma
+        # entrada mais nova e fica para o worker dela conferir
+        self._sql("update usuarios set senha_cifrada = %s, "
+                  "senha_pendente = case when senha_pendente = %s then null else senha_pendente end, "
+                  "situacao = 'ativo' where id = %s", (usada, usada, id))
 
     def definir_situacao(self, id, situacao):
         self._sql("update usuarios set situacao = %s where id = %s", (situacao, id))

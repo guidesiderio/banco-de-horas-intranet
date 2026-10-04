@@ -25,26 +25,32 @@ def executar_entrada(arm: Armazenamento, coleta_id: str, cfg: config.Config, col
             arm.atualizar_coleta(coleta_id, "erro", erro="usuário não encontrado")
         return
     novo = u.situacao == "validando"
+    # A senha desta entrada; outra entrada pode trocar a pendente enquanto esta roda
+    usada = u.senha_pendente or u.senha_cifrada
     senha = None
     logado = False
 
     def desfazer() -> None:
-        if novo:
+        atual = arm.usuario(u.id)
+        if atual is None:
+            return
+        # Cadastro ativado por outra entrada (com a senha certa) não é desta para desfazer
+        if novo and (atual.situacao == "validando" or logado):
             arm.apagar_usuario(u.id)
-        else:
+        elif atual.senha_pendente == usada:
             arm.definir_senha_pendente(u.id, None)
 
     def ao_logar() -> None:
         nonlocal logado
         logado = True
-        arm.confirmar_senha(u.id)
+        arm.confirmar_senha(u.id, usada)
         arm.atualizar_coleta(coleta_id, "coletando")
 
     def ao_progredir(i: int, n: int, ano: int, mes: int) -> None:
         arm.atualizar_coleta(coleta_id, "coletando", progresso=f"mês {i} de {n}")
 
     try:
-        senha = cifra.decifrar(u.senha_pendente or u.senha_cifrada)
+        senha = cifra.decifrar(usada)
         arm.atualizar_coleta(coleta_id, "validando")
         coletor(u.usuario_intranet, senha, arm, u.id, "historico" if novo else "recentes", cfg,
                 ao_progredir=ao_progredir, ao_logar=ao_logar)
