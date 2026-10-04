@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<style>
+@font-face { font-family: "JetBrains Mono"; src: url(../dashboard/vendor/fonts/jetbrains-mono.woff2) format("woff2"); font-weight: 100 800; }
+html, body { margin: 0; }
+body {
+  width: 1200px; height: 630px; box-sizing: border-box; padding: 34px; color: #23211c;
+  font-family: "JetBrains Mono", monospace; background-color: #f3eedf;
+  background-image: linear-gradient(#e6dfcb 1px, transparent 1px), linear-gradient(90deg, #e6dfcb 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+.moldura {
+  height: 100%; box-sizing: border-box; border: 2px solid #23211c; padding: 40px 56px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 36px; text-align: center;
+}
+.marca { display: flex; align-items: center; gap: 16px; font-size: 26px; font-weight: 700; }
+.logo { width: 56px; height: 56px; background: #f2c230; border: 3px solid #23211c; box-shadow: 4px 4px 0 #23211c; display: grid; place-items: center; }
+h1 { margin: 0; font-size: 62px; line-height: 1.08; font-weight: 800; letter-spacing: -.03em; }
+.dia { display: flex; gap: 18px; font-size: 26px; font-weight: 700; }
+.dia span { border: 3px solid #23211c; box-shadow: 4px 4px 0 #23211c; padding: 10px 16px; background: #f3eedf; }
+.dia .intranet { background: repeating-linear-gradient(135deg, #d6cfbb 0 2px, #f3eedf 2px 8px); }
+.dia .fora { background: #f2c230; }
+</style>
+</head>
+<body>
+<div class="moldura">
+  <div class="marca">
+    <div class="logo"><svg width="30" height="30" viewBox="0 0 20 20" fill="none" stroke="#23211c" stroke-width="2"><circle cx="10" cy="10" r="8"/><path d="M10 5v5l3.5 2"/></svg></div>
+    Banco de horas real, para estagiários do TJ-PI
+  </div>
+  <h1>A intranet conta no máximo 5h por dia.</h1>
+  <div class="dia"><span>Trabalhado 6:30</span><span class="intranet">A intranet conta 5:00</span><span class="fora">Fica de fora 1:30</span></div>
+</div>
+</body>
+</html>

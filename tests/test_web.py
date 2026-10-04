@@ -363,3 +363,14 @@ def test_exemplo_estatico_sem_sessao(ctx):
     cliente, arm, disp = ctx
     r = cliente.get("/exemplo.json")
     assert r.status_code == 200 and r.json()["usuario"] == "exemplo"
+
+
+def test_pagina_inicial_tem_previa_do_link_e_icone(ctx):
+    cliente, arm, disp = ctx
+    html = cliente.get("/").text
+    assert '<meta property="og:image" content="https://banco-de-horas-plum.vercel.app/cartao.png">' in html
+    assert '<meta property="og:title" content="Banco de horas real">' in html
+    assert '<link rel="icon" href="icone.svg" type="image/svg+xml">' in html
+    assert 'href="data:,"' not in html
+    for caminho in ("/cartao.png", "/icone.svg", "/icone-180.png"):
+        assert cliente.get(caminho).status_code == 200, caminho
