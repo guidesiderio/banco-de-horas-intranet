@@ -169,6 +169,11 @@ tr.fds td { color: #9a9383; }
 .nota { font-size: 12px; color: var(--tinta-2); margin: 12px 0 0; }
 .erro-entrada { color: var(--negativo); font-weight: 700; }
 .erro-entrada:empty { display: none; }
+.termos { margin-top: 28px; box-shadow: none; }
+.termos dl { margin: 0; font-size: 13px; }
+.termos dt { font-weight: 700; margin-top: 10px; }
+.termos dt:first-child { margin-top: 0; }
+.termos dd { margin: 2px 0 0; color: var(--tinta-2); }
 .coleta-estado { font-size: 18px; font-weight: 700; margin: 0; }
 .rodape-conta { text-align: right; margin-top: 24px; }
 .link-discreto { background: none; border: 0; padding: 0; font: inherit; font-size: 12px; color: var(--tinta-2); text-decoration: underline; cursor: pointer; }
@@ -232,6 +237,22 @@ tr.fds td { color: #9a9383; }
         <p class="nota">Na primeira vez, o sistema confere sua senha na intranet e lê todo o seu histórico, o que leva alguns minutos. Depois disso, seus dados são atualizados toda madrugada.</p>
         <p class="nota erro-entrada" id="erroEntrada" role="alert"></p>
       </form>
+      <div class="painel termos" id="termos">
+        <span class="aba"><b>Aviso</b><span>sua senha fica guardada</span></span>
+        <dl>
+          <dt>O que fica guardado</dt>
+          <dd>Seu usuário da intranet, sua senha cifrada e as páginas de "Registro Frequência" lidas a cada mês.</dd>
+          <dt>Para que</dt>
+          <dd>Toda madrugada o serviço entra na intranet com a sua senha para ler a tela de frequência dos dois últimos meses. Ele só consulta; não registra ponto nem altera nada na intranet.</dd>
+          <dt>Quem consegue ler a senha</dt>
+          <dd>A senha fica cifrada no banco de dados, mas o serviço precisa decifrá-la para entrar na intranet. Por isso, quem administra o serviço tem a chave que a decifra.</dd>
+          <dt>Onde</dt>
+          <dd>Nos servidores da Vercel e do Neon em São Paulo.</dd>
+          <dt>Como sair</dt>
+          <dd>"Excluir minha conta e meus dados", no fim do painel, apaga sua senha e os meses coletados. Trocar a senha da intranet também impede novos acessos.</dd>
+        </dl>
+        <p class="nota">Ao entrar, você concorda com essas condições.</p>
+      </div>
       <div id="painelColeta" class="painel" hidden>
         <span class="aba"><b>Coleta</b><span>lendo sua frequência na intranet</span></span>
         <p class="coleta-estado" id="coletaEstado">Preparando o coletor</p>
@@ -609,6 +630,7 @@ function mostrarEntrada(msg) {
   document.body.classList.add("sem-sessao");
   document.getElementById("telaEntrada").hidden = false;
   document.getElementById("formEntrada").hidden = false;
+  document.getElementById("termos").hidden = false;
   document.getElementById("painelColeta").hidden = true;
   document.getElementById("conta").hidden = true;
   document.getElementById("rodapeConta").hidden = true;
@@ -644,6 +666,7 @@ const espera = ms => new Promise(ok => setTimeout(ok, ms));
 
 async function acompanhar(id) {
   document.getElementById("formEntrada").hidden = true;
+  document.getElementById("termos").hidden = true;
   document.getElementById("painelColeta").hidden = false;
   for (;;) {
     const r = await fetch(`/api/coleta/${encodeURIComponent(id)}`);
