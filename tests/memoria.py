@@ -99,6 +99,10 @@ class Memoria:
                    and c.estado not in FINAIS and c.inicio >= desde]
         return replace(max(abertas, key=lambda c: c.inicio)) if abertas else None
 
+    def coletas_desde(self, tipo, desde):
+        return [replace(c) for c in sorted(self.coletas.values(), key=lambda c: c.inicio)
+                if c.tipo == tipo and c.inicio >= desde]
+
     # tentativas
     def registrar_tentativa(self, usuario_intranet):
         self.tentativas.append((usuario_intranet, _agora()))

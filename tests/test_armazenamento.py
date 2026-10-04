@@ -95,6 +95,15 @@ def test_ciclo_da_coleta(arm):
     assert arm.coleta_aberta(u.id, "entrada", agora() - timedelta(minutes=10)) is None
 
 
+def test_coletas_desde(arm):
+    u = arm.criar_usuario("ana", b"x")
+    lote = arm.criar_coleta(None, "cron")
+    c = arm.criar_coleta(u.id, "cron")
+    arm.criar_coleta(u.id, "entrada")
+    assert [x.id for x in arm.coletas_desde("cron", agora() - timedelta(minutes=10))] == [lote.id, c.id]
+    assert arm.coletas_desde("cron", agora() + timedelta(minutes=1)) == []
+
+
 def test_coleta_inexistente_ou_id_invalido(arm):
     assert arm.coleta("00000000-0000-0000-0000-000000000000") is None
     assert arm.coleta("nao-e-uuid") is None

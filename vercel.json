@@ -4,5 +4,8 @@
   "functions": {
     "app.py": { "maxDuration": 60, "includeFiles": "{dashboard,banco}/**" }
   },
-  "crons": [{ "path": "/api/cron", "schedule": "0 6 * * *" }]
+  "crons": [
+    { "path": "/api/cron", "schedule": "0 6 * * *" },
+    { "path": "/api/conferir-lote", "schedule": "0 8 * * *" }
+  ]
 }

@@ -181,6 +181,38 @@ def test_cron_respeita_o_teto_da_sandbox(ctx):
     assert disp.chamadas == [(["--todos"], 45)]
 
 
+def test_conferir_lote(ctx, monkeypatch):
+    cliente, arm, disp = ctx
+    enviados = []
+    monkeypatch.setattr(web.alerta, "enviar", lambda p, chave, destino: enviados.append((p, chave, destino)) or "id")
+    ok = {"Authorization": "Bearer cron-teste"}
+    assert cliente.get("/api/conferir-lote").status_code == 401
+    # Sem RESEND_API_KEY, o problema aparece só na resposta
+    r = cliente.get("/api/conferir-lote", headers=ok).json()
+    assert r == {"ok": True, "problemas": ["o lote não rodou nas últimas 20 horas"], "email": "sem configuração"}
+    monkeypatch.setenv("RESEND_API_KEY", "re_teste")
+    monkeypatch.setenv("ALERTA_EMAIL", "eu@exemplo.com")
+    assert cliente.get("/api/conferir-lote", headers=ok).json()["email"] == "enviado"
+    assert enviados == [(["o lote não rodou nas últimas 20 horas"], "re_teste", "eu@exemplo.com")]
+    # Lote em ordem: nenhum e-mail
+    cliente.get("/api/cron", headers=ok)
+    assert cliente.get("/api/conferir-lote", headers=ok).json() == {"ok": True, "problemas": [], "email": "não precisou"}
+    assert len(enviados) == 1
+
+
+def test_conferir_lote_com_falha_no_envio(ctx, monkeypatch):
+    cliente, arm, disp = ctx
+    monkeypatch.setenv("RESEND_API_KEY", "re_teste")
+    monkeypatch.setenv("ALERTA_EMAIL", "eu@exemplo.com")
+
+    def falha(*a):
+        raise OSError("sem rede")
+
+    monkeypatch.setattr(web.alerta, "enviar", falha)
+    r = cliente.get("/api/conferir-lote", headers={"Authorization": "Bearer cron-teste"})
+    assert r.status_code == 502 and r.json()["email"] == "falhou: OSError"
+
+
 def test_entrada_vazia(ctx):
     cliente, arm, disp = ctx
     assert entrar(cliente, "  ", "x").status_code == 400

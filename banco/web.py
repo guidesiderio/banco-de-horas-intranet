@@ -11,7 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 from pydantic import BaseModel
 
-from . import cifra, config
+from . import alerta, cifra, config
 from .armazenamento import FINAIS, Armazenamento, UsuarioJaExiste
 from .calculo import consolidar
 from .sandbox import MINUTOS_MAXIMOS, Disparador
@@ -173,12 +173,16 @@ def excluir_conta(req: Request, arm: Armazenamento = Depends(armazenamento)):
     return resp
 
 
+def _cron_autorizado(req: Request) -> bool:
+    segredo = os.getenv("CRON_SECRET", "")
+    recebido = req.headers.get("authorization", "")
+    return bool(segredo) and hmac.compare_digest(recebido.encode(), f"Bearer {segredo}".encode())
+
+
 @app.get("/api/cron")
 def cron(req: Request, arm: Armazenamento = Depends(armazenamento),
          disp: Disparador = Depends(disparador)):
-    segredo = os.getenv("CRON_SECRET", "")
-    recebido = req.headers.get("authorization", "")
-    if not segredo or not hmac.compare_digest(recebido.encode(), f"Bearer {segredo}".encode()):
+    if not _cron_autorizado(req):
         return _erro(401, "não autorizado")
     ativos = len(arm.usuarios_ativos())
     registro = arm.criar_coleta(None, "cron")
@@ -192,6 +196,26 @@ def cron(req: Request, arm: Armazenamento = Depends(armazenamento),
         return _erro(503, "o coletor não iniciou")
     arm.atualizar_coleta(registro.id, "concluida", progresso=f"{ativos} usuários enviados ao coletor")
     return {"ok": True, "usuarios": ativos}
+
+
+@app.get("/api/conferir-lote")
+def conferir_lote(req: Request, arm: Armazenamento = Depends(armazenamento)):
+    if not _cron_autorizado(req):
+        return _erro(401, "não autorizado")
+    problemas = alerta.problemas_do_lote(arm, _agora())
+    chave, destino = os.getenv("RESEND_API_KEY", ""), os.getenv("ALERTA_EMAIL", "")
+    if not problemas:
+        email = "não precisou"
+    elif not (chave and destino):
+        email = "sem configuração"
+    else:
+        try:
+            alerta.enviar(problemas, chave, destino)
+            email = "enviado"
+        except Exception as e:  # noqa: BLE001
+            return JSONResponse({"ok": False, "problemas": problemas, "email": f"falhou: {type(e).__name__}"},
+                                status_code=502)
+    return {"ok": True, "problemas": problemas, "email": email}
 
 
 app.mount("/", StaticFiles(directory=str(config.RAIZ / "dashboard"), html=True), name="dashboard")
