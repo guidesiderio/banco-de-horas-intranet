@@ -357,3 +357,9 @@ def test_senha_diferente_durante_conferencia_nao_recebe_a_coleta_alheia(ctx):
     assert r.headers["retry-after"] == "15" and 540 < r.json()["aguardar_s"] <= 600
     assert len(disp.chamadas) == 1
     assert cifra.decifrar(arm.buscar_usuario("nova").senha_cifrada) == "certa"
+
+
+def test_exemplo_estatico_sem_sessao(ctx):
+    cliente, arm, disp = ctx
+    r = cliente.get("/exemplo.json")
+    assert r.status_code == 200 and r.json()["usuario"] == "exemplo"
