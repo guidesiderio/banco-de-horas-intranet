@@ -106,9 +106,9 @@ button, select { font: inherit; color: inherit; }
 .grade-meses { display: grid; grid-template-columns: minmax(0, 1fr); gap: 30px; }
 .grafico { position: relative; height: 340px; }
 .legenda { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 12px; margin-bottom: 12px; }
-.legenda i { display: inline-block; width: 14px; height: 12px; border: 1.5px solid var(--tinta); margin-right: 6px; vertical-align: -1px; }
-.legenda i.hach { background: repeating-linear-gradient(135deg, var(--tinta) 0 1.5px, var(--papel) 1.5px 5px); }
-.legenda i.amarelo { background: var(--mostarda); }
+.legenda i, .como i { display: inline-block; width: 14px; height: 12px; border: 1.5px solid var(--tinta); margin-right: 6px; vertical-align: -1px; }
+.legenda i.hach, .como i.hach { background: repeating-linear-gradient(135deg, var(--tinta) 0 1.5px, var(--papel) 1.5px 5px); }
+.legenda i.amarelo, .como i.amarelo { background: var(--mostarda); }
 .legenda i.linha { height: 0; border-width: 2px 0 0; border-style: dashed; width: 18px; vertical-align: 3px; }
 
 .rolagem { overflow-x: auto; }
@@ -157,7 +157,7 @@ tr.fds td { color: #9a9383; }
 .aviso .aba { border-color: var(--negativo); color: var(--negativo); }
 .aviso p { margin: 0; white-space: pre-wrap; }
 [hidden] { display: none !important; }
-.sem-sessao .secao:not(.entrada), .sem-sessao .rodape, .sem-sessao .rodape-conta { display: none; }
+.sem-sessao .conteudo > .secao, .sem-sessao .rodape, .sem-sessao .rodape-conta { display: none; }
 .conta { display: flex; align-items: center; gap: 12px; font-size: 13px; }
 .entrada { max-width: 520px; }
 .form-entrada label { display: block; margin: 0 0 14px; font-size: 13px; font-weight: 700; }
@@ -175,6 +175,16 @@ tr.fds td { color: #9a9383; }
 .termos dt:first-child { margin-top: 0; }
 .termos dd { margin: 2px 0 0; color: var(--tinta-2); }
 .coleta-estado { font-size: 18px; font-weight: 700; margin: 0; }
+/* Tela inicial: abertura e dia de exemplo */
+.chamada { margin: 0 0 18px; max-width: 24ch; font-size: clamp(28px, 5.6vw, 54px); font-weight: 800; letter-spacing: -.03em; line-height: 1.08; }
+.chamada-texto { max-width: 62ch; margin: 0 0 24px; font-size: 15px; }
+.chamada-botoes { display: flex; flex-wrap: wrap; gap: 14px; }
+.botao.secundario { background: var(--papel); }
+.botao.secundario:hover { background: var(--mostarda-clara); }
+.como { max-width: 640px; }
+.como .status { margin-bottom: 16px; }
+.como p { margin: 0 0 8px; }
+.rodape-inicial { margin: 48px 0 0; font-size: 12px; color: var(--tinta-2); }
 .rodape-conta { text-align: right; margin-top: 24px; }
 .link-discreto { background: none; border: 0; padding: 0; font: inherit; font-size: 12px; color: var(--tinta-2); text-decoration: underline; cursor: pointer; }
 
@@ -254,8 +264,34 @@ tr.fds td { color: #9a9383; }
       <p id="avisoTexto"></p>
     </div>
 
-    <section id="telaEntrada" class="secao entrada" hidden aria-labelledby="tEntrada">
-      <h2 class="titulo-secao" id="tEntrada"><span class="selo">00</span>Entrar</h2>
+    <section id="telaEntrada" class="inicio" hidden aria-label="Início">
+      <section class="secao" id="abertura" aria-labelledby="tAbertura">
+        <p class="titulo-secao"><span class="selo">00</span>O que é</p>
+        <h1 class="chamada" id="tAbertura">A intranet conta no máximo 5h por dia. Este painel soma o resto.</h1>
+        <p class="chamada-texto">Para estagiários do TJ-PI. Você entra com o mesmo usuário e senha da intranet, o serviço lê seu Registro Frequência e recalcula o saldo do banco de horas sem o limite diário.</p>
+        <div class="chamada-botoes">
+          <button id="irEntrar" class="botao" type="button">Entrar</button>
+          <button id="verExemplo" class="botao secundario" type="button">Ver um painel de exemplo</button>
+        </div>
+      </section>
+
+      <section class="secao" id="comoFunciona" aria-labelledby="tComo">
+        <h2 class="titulo-secao" id="tComo"><span class="selo">01</span>Como funciona</h2>
+        <div class="painel como">
+          <span class="aba"><b>Exemplo</b><span>um dia de estágio</span></span>
+          <div class="status">
+            <div class="linha-status"><span class="nome">Batidas</span><span class="valor">08:00 14:30</span></div>
+            <div class="linha-status"><span class="nome">Tempo trabalhado</span><span class="valor">6:30</span><span class="barra">[|||||||||||||]</span></div>
+            <div class="linha-status"><span class="nome"><i class="hach"></i>A intranet conta</span><span class="valor">5:00</span><span class="barra">[||||||||||---]</span></div>
+            <div class="linha-status"><span class="nome"><i class="amarelo"></i>Fica de fora</span><span class="valor">1:30</span><span class="barra">[----------|||]</span></div>
+          </div>
+          <p>Saldo real = saldo que a intranet mostra + as horas que ficaram de fora, dia a dia, mês a mês.</p>
+          <p class="nota">O serviço só lê a tela de frequência; não registra ponto nem altera nada na intranet.</p>
+        </div>
+      </section>
+
+      <section class="secao entrada" id="secaoEntrar" aria-labelledby="tEntrada">
+        <h2 class="titulo-secao" id="tEntrada"><span class="selo">02</span>Entrar</h2>
       <form id="formEntrada" class="painel form-entrada">
         <span class="aba"><b>Intranet</b><span>mesmo usuário e senha da intranet do TJ-PI</span></span>
         <label>Usuário<input name="usuario" autocomplete="username" required></label>
@@ -285,6 +321,8 @@ tr.fds td { color: #9a9383; }
         <p class="coleta-estado" id="coletaEstado">Preparando o coletor</p>
         <p class="nota" id="coletaProgresso"></p>
       </div>
+      </section>
+      <p class="rodape-inicial">Projeto independente, sem vínculo oficial com o TJ-PI.</p>
     </section>
 
     <section class="secao" aria-labelledby="t1">
@@ -618,7 +656,7 @@ function renderDias(idx) {
 function irParaMes(idx) {
   document.getElementById("seletorMes").value = idx;
   renderDias(idx);
-  document.getElementById("dia-a-dia").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  rolarAte(document.getElementById("dia-a-dia"));
 }
 
 function render() {
@@ -656,6 +694,8 @@ const ESTADOS = {
 function mostrarEntrada(msg) {
   document.body.classList.add("sem-sessao");
   document.getElementById("telaEntrada").hidden = false;
+  document.getElementById("abertura").hidden = false;
+  document.getElementById("comoFunciona").hidden = false;
   document.getElementById("formEntrada").hidden = false;
   document.getElementById("termos").hidden = false;
   document.getElementById("painelColeta").hidden = true;
@@ -690,8 +730,11 @@ async function carregar() {
 }
 
 const espera = ms => new Promise(ok => setTimeout(ok, ms));
+const rolarAte = el => el.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
 
 async function acompanhar(id) {
+  document.getElementById("abertura").hidden = true;
+  document.getElementById("comoFunciona").hidden = true;
   document.getElementById("formEntrada").hidden = true;
   document.getElementById("termos").hidden = true;
   document.getElementById("painelColeta").hidden = false;
@@ -740,6 +783,11 @@ document.getElementById("formEntrada").addEventListener("submit", async e => {
     if (j.ok) await carregar(); else await acompanhar(j.coleta_id);
   } catch (err) { mostrarEntrada(err.message); }
   finally { b.disabled = false; f.removeEventListener("input", desistir); }
+});
+
+document.getElementById("irEntrar").addEventListener("click", () => {
+  rolarAte(document.getElementById("secaoEntrar"));
+  document.getElementById("formEntrada").usuario.focus({ preventScroll: true });
 });
 
 document.getElementById("sair").addEventListener("click", async () => {
