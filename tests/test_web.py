@@ -3,7 +3,7 @@ from datetime import timedelta
 import pytest
 from fastapi.testclient import TestClient
 
-from banco import cifra, web
+from banco import alerta, cifra, web
 from tests.memoria import DisparadorFalso, Memoria
 
 
@@ -198,6 +198,19 @@ def test_conferir_lote(ctx, monkeypatch):
     cliente.get("/api/cron", headers=ok)
     assert cliente.get("/api/conferir-lote", headers=ok).json() == {"ok": True, "problemas": [], "email": "não precisou"}
     assert len(enviados) == 1
+
+
+def test_conferir_lote_em_modo_teste_envia_mesmo_sem_problema(ctx, monkeypatch):
+    cliente, arm, disp = ctx
+    enviados = []
+    monkeypatch.setattr(web.alerta, "enviar", lambda p, chave, destino: enviados.append(p) or "id")
+    monkeypatch.setenv("RESEND_API_KEY", "re_teste")
+    monkeypatch.setenv("ALERTA_EMAIL", "eu@exemplo.com")
+    ok = {"Authorization": "Bearer cron-teste"}
+    assert cliente.get("/api/conferir-lote?teste=1").status_code == 401
+    cliente.get("/api/cron", headers=ok)
+    assert cliente.get("/api/conferir-lote?teste=1", headers=ok).json()["email"] == "enviado"
+    assert enviados == [[alerta.TESTE]]
 
 
 def test_conferir_lote_com_falha_no_envio(ctx, monkeypatch):

@@ -199,10 +199,11 @@ def cron(req: Request, arm: Armazenamento = Depends(armazenamento),
 
 
 @app.get("/api/conferir-lote")
-def conferir_lote(req: Request, arm: Armazenamento = Depends(armazenamento)):
+def conferir_lote(req: Request, teste: bool = False, arm: Armazenamento = Depends(armazenamento)):
     if not _cron_autorizado(req):
         return _erro(401, "não autorizado")
-    problemas = alerta.problemas_do_lote(arm, _agora())
+    # ?teste=1 manda um e-mail mesmo sem falha, para conferir RESEND_API_KEY e ALERTA_EMAIL
+    problemas = [alerta.TESTE] if teste else alerta.problemas_do_lote(arm, _agora())
     chave, destino = os.getenv("RESEND_API_KEY", ""), os.getenv("ALERTA_EMAIL", "")
     if not problemas:
         email = "não precisou"

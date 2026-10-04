@@ -19,6 +19,7 @@ JANELA = timedelta(hours=20)
 # Sem domínio próprio, o Resend só envia de resend.dev e só para o e-mail do dono da conta
 REMETENTE = "Banco de horas <onboarding@resend.dev>"
 URL_RESEND = "https://api.resend.com/emails"
+TESTE = "e-mail de teste: o alerta do lote está configurado (nenhuma falha real)"
 
 
 def problemas_do_lote(arm: Armazenamento, agora: datetime) -> list[str]:
