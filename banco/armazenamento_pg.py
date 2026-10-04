@@ -140,6 +140,9 @@ class Postgres:
         return self._sql("select count(*) as n from tentativas where usuario_intranet = %s and em >= %s",
                          (usuario_intranet, desde), uma=True)["n"]
 
+    def apagar_tentativas(self, usuario_intranet):
+        self._sql("delete from tentativas where usuario_intranet = %s", (usuario_intranet,))
+
 
 if __name__ == "__main__":
     if sys.argv[1:] != ["criar-esquema"]:

@@ -168,6 +168,8 @@ def excluir_conta(req: Request, arm: Armazenamento = Depends(armazenamento)):
     if u is None:
         return _erro(401, "Entre com sua conta da intranet.", fechar=True)
     arm.apagar_usuario(u.id)
+    # Só aqui, e não em apagar_usuario: o cadastro desfeito por senha errada mantém o limite
+    arm.apagar_tentativas(u.usuario_intranet)
     resp = JSONResponse({"ok": True})
     _fechar_sessao(resp)
     return resp

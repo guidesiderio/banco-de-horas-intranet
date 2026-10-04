@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from fastapi.testclient import TestClient
@@ -155,8 +155,12 @@ def test_sair_e_excluir_conta(ctx):
     assert cliente.post("/api/sair").status_code == 200
     assert cliente.get("/api/dados").status_code == 401
     entrar(cliente)
+    arm.registrar_tentativa(u.usuario_intranet)
+    arm.registrar_tentativa("outra")
     assert cliente.delete("/api/conta").status_code == 200
     assert arm.usuario(u.id) is None and arm.meses(u.id) == []
+    assert arm.tentativas_desde(u.usuario_intranet, datetime.now(timezone.utc) - timedelta(hours=1)) == 0
+    assert len(arm.tentativas) == 1
     assert cliente.delete("/api/conta").status_code == 401
 
 

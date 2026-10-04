@@ -276,7 +276,7 @@ tr.fds td { color: #9a9383; }
           <dt>Onde</dt>
           <dd>Nos servidores da Vercel e do Neon em São Paulo.</dd>
           <dt>Como sair</dt>
-          <dd>"Excluir minha conta e meus dados", no fim do painel, apaga sua senha e os meses coletados. Trocar a senha da intranet também impede novos acessos.</dd>
+          <dd>"Excluir minha conta e meus dados", no fim do painel, apaga seu usuário, sua senha, os meses coletados e o registro das suas tentativas de entrada. Trocar a senha da intranet também impede novos acessos.</dd>
         </dl>
         <p class="nota">Ao entrar, você concorda com essas condições.</p>
       </div>
@@ -733,7 +733,7 @@ document.getElementById("sair").addEventListener("click", async () => {
 });
 
 document.getElementById("excluirConta").addEventListener("click", async () => {
-  if (!confirm("Excluir sua conta apaga sua senha guardada e todos os meses coletados. Continuar?")) return;
+  if (!confirm("Excluir sua conta apaga seu usuário, sua senha guardada e todos os meses coletados. Continuar?")) return;
   const r = await fetch("/api/conta", { method: "DELETE" });
   if (r.ok) { DADOS = null; mostrarEntrada("Conta excluída."); }
   else aviso("Não consegui excluir a conta agora.");

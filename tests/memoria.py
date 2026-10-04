@@ -110,6 +110,9 @@ class Memoria:
     def tentativas_desde(self, usuario_intranet, desde):
         return sum(1 for nome, em in self.tentativas if nome == usuario_intranet and em >= desde)
 
+    def apagar_tentativas(self, usuario_intranet):
+        self.tentativas = [(nome, em) for nome, em in self.tentativas if nome != usuario_intranet]
+
 
 class DisparadorFalso:
     def __init__(self):
