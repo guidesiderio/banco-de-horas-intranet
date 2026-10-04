@@ -124,6 +124,62 @@ def test_coleta_abandonada_vira_erro_e_apaga_cadastro(ctx):
     assert arm.buscar_usuario("nova") is None
 
 
+CRON = {"Authorization": "Bearer cron-teste"}
+
+
+def envelhecer(arm, cid, minutos=16):
+    arm.coletas[cid].inicio -= timedelta(minutes=minutos)
+
+
+def test_cron_encerra_cadastro_abandonado(ctx):
+    cliente, arm, disp = ctx
+    cid = entrar(cliente, "nova", "x").json()["coleta_id"]
+    recente = entrar(cliente, "outra", "y").json()["coleta_id"]
+    envelhecer(arm, cid)
+    cliente.get("/api/cron", headers=CRON)
+    assert arm.coleta(cid).estado == "erro" and arm.buscar_usuario("nova") is None
+    # A que ainda está no prazo continua como estava
+    assert arm.coleta(recente).estado == "pendente"
+    assert arm.buscar_usuario("outra").situacao == "validando"
+
+
+def test_troca_de_senha_abandonada_antes_do_login_descarta_a_senha_nova(ctx):
+    cliente, arm, disp = ctx
+    u = ativo(arm)
+    cid = entrar(cliente, "ana", "nova").json()["coleta_id"]
+    envelhecer(arm, cid)
+    cliente.get("/api/cron", headers=CRON)
+    u2 = arm.usuario(u.id)
+    assert u2.situacao == "ativo" and u2.senha_pendente is None
+    assert cifra.decifrar(u2.senha_cifrada) == "certa"
+
+
+def test_troca_de_senha_abandonada_depois_do_login_fica_como_esta(ctx):
+    cliente, arm, disp = ctx
+    u = ativo(arm)
+    cid = entrar(cliente, "ana", "nova").json()["coleta_id"]
+    arm.confirmar_senha(u.id)
+    arm.atualizar_coleta(cid, "coletando")
+    envelhecer(arm, cid)
+    cliente.get("/api/cron", headers=CRON)
+    assert arm.coleta(cid).estado == "erro"
+    assert cifra.decifrar(arm.usuario(u.id).senha_cifrada) == "nova"
+
+
+def test_abandonada_nao_desfaz_entrada_mais_nova(ctx):
+    cliente, arm, disp = ctx
+    velha = entrar(cliente, "nova", "x").json()["coleta_id"]
+    envelhecer(arm, velha, 11)
+    # Passados os 10 minutos de reaproveitamento, a nova tentativa abre outra coleta
+    nova = entrar(cliente, "nova", "x").json()["coleta_id"]
+    assert nova != velha
+    envelhecer(arm, velha, 5)
+    cliente.get("/api/cron", headers=CRON)
+    assert arm.coleta(velha).estado == "erro" and arm.coleta(nova).estado == "pendente"
+    u = arm.buscar_usuario("nova")
+    assert u.situacao == "validando" and u.senha_pendente is not None
+
+
 def test_coleta_inexistente_invalida_ou_do_cron(ctx):
     cliente, arm, disp = ctx
     assert cliente.get("/api/coleta/nao-existe").status_code == 404

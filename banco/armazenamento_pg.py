@@ -127,6 +127,11 @@ class Postgres:
             "and inicio >= %s order by inicio desc limit 1",
             (usuario_id, tipo, list(FINAIS), desde), uma=True))
 
+    def coletas_abertas_antes(self, tipo, antes: datetime):
+        return [_coleta(l) for l in self._sql(
+            "select * from coletas where tipo = %s and not (estado = any(%s)) and inicio < %s order by inicio",
+            (tipo, list(FINAIS), antes), todas=True)]
+
     def coletas_desde(self, tipo, desde: datetime):
         return [_coleta(l) for l in self._sql(
             "select * from coletas where tipo = %s and inicio >= %s order by inicio",

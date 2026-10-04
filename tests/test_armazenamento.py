@@ -95,6 +95,17 @@ def test_ciclo_da_coleta(arm):
     assert arm.coleta_aberta(u.id, "entrada", agora() - timedelta(minutes=10)) is None
 
 
+def test_coletas_abertas_antes(arm):
+    u = arm.criar_usuario("ana", b"x")
+    aberta = arm.criar_coleta(u.id, "entrada")
+    fechada = arm.criar_coleta(u.id, "entrada")
+    arm.atualizar_coleta(fechada.id, "erro", erro="x")
+    arm.criar_coleta(None, "cron")
+    depois = agora() + timedelta(seconds=5)
+    assert [c.id for c in arm.coletas_abertas_antes("entrada", depois)] == [aberta.id]
+    assert arm.coletas_abertas_antes("entrada", agora() - timedelta(minutes=1)) == []
+
+
 def test_coletas_desde(arm):
     u = arm.criar_usuario("ana", b"x")
     lote = arm.criar_coleta(None, "cron")

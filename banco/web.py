@@ -12,7 +12,7 @@ from itsdangerous import BadSignature, URLSafeTimedSerializer
 from pydantic import BaseModel
 
 from . import alerta, cifra, config
-from .armazenamento import FINAIS, Armazenamento, UsuarioJaExiste
+from .armazenamento import FINAIS, Armazenamento, Coleta, UsuarioJaExiste
 from .calculo import consolidar
 from .sandbox import MINUTOS_MAXIMOS, Disparador
 
@@ -125,16 +125,32 @@ def entrar(dados: Entrada, arm: Armazenamento = Depends(armazenamento),
     return JSONResponse({"coleta_id": coleta.id}, status_code=202)
 
 
+def _encerrar_abandonada(arm: Armazenamento, c: Coleta) -> None:
+    """Faz o que o worker faria ao falhar, para a entrada cujo worker morreu."""
+    arm.atualizar_coleta(c.id, "erro", erro="a coleta parou de responder")
+    u = arm.usuario(c.usuario_id) if c.usuario_id is not None else None
+    # Uma entrada mais nova do mesmo usuário ainda usa o cadastro e a senha pendente
+    if u is None or arm.coleta_aberta(u.id, "entrada", _agora() - COLETA_ABANDONADA):
+        return
+    if u.situacao == "validando":
+        arm.apagar_usuario(u.id)
+    elif c.estado in ("pendente", "validando"):
+        # Troca de senha que não chegou ao login: a senha nova nunca foi conferida
+        arm.definir_senha_pendente(u.id, None)
+
+
+def encerrar_abandonadas(arm: Armazenamento) -> None:
+    for c in arm.coletas_abertas_antes("entrada", _agora() - COLETA_ABANDONADA):
+        _encerrar_abandonada(arm, c)
+
+
 @app.get("/api/coleta/{coleta_id}")
 def estado_coleta(coleta_id: str, arm: Armazenamento = Depends(armazenamento)):
     c = arm.coleta(coleta_id)
     if c is None or c.tipo != "entrada":
         return _erro(404, "Coleta não encontrada.")
     if c.estado not in FINAIS and c.inicio < _agora() - COLETA_ABANDONADA:
-        arm.atualizar_coleta(c.id, "erro", erro="a coleta parou de responder")
-        u = arm.usuario(c.usuario_id) if c.usuario_id is not None else None
-        if u and u.situacao == "validando":
-            arm.apagar_usuario(u.id)
+        _encerrar_abandonada(arm, c)
         c = arm.coleta(c.id)
     resp = JSONResponse({"estado": c.estado, "progresso": c.progresso, "erro": c.erro})
     if c.estado in ("coletando", "concluida") and c.usuario_id is not None:
@@ -188,6 +204,9 @@ def cron(req: Request, arm: Armazenamento = Depends(armazenamento),
         return _erro(401, "não autorizado")
     # Fora da janela, a tentativa já não conta para o limite; guardá-la só reteria o login
     arm.apagar_tentativas_antes(_agora() - JANELA_TENTATIVAS)
+    # Sem isso, quem fechou a aba na primeira entrada ficaria como "validando" até alguém
+    # consultar aquela coleta, o que pode não acontecer nunca
+    encerrar_abandonadas(arm)
     ativos = len(arm.usuarios_ativos())
     registro = arm.criar_coleta(None, "cron")
     if ativos == 0:
