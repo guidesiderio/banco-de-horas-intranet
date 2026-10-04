@@ -173,6 +173,14 @@ def test_cron(ctx):
     assert disp.chamadas == [(["--todos"], 16)]
 
 
+def test_cron_respeita_o_teto_da_sandbox(ctx):
+    cliente, arm, disp = ctx
+    for i in range(20):
+        ativo(arm, f"u{i}")
+    cliente.get("/api/cron", headers={"Authorization": "Bearer cron-teste"})
+    assert disp.chamadas == [(["--todos"], 45)]
+
+
 def test_entrada_vazia(ctx):
     cliente, arm, disp = ctx
     assert entrar(cliente, "  ", "x").status_code == 400

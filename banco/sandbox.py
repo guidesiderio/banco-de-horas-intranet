@@ -19,6 +19,9 @@ PYTHON = "python3"
 DOMINIOS_INTRANET = ["tjpi.jus.br", "*.tjpi.jus.br"]
 VARIAVEIS_WORKER = ["DATABASE_URL", "CHAVE_CIFRA", "INTRANET_LOGIN_URL", "INTRANET_FREQUENCIA_URL"]
 OBRIGATORIAS = ["SNAPSHOT_ID", "DATABASE_URL", "CHAVE_CIFRA", "INTRANET_LOGIN_URL"]
+# Duração máxima de uma sessão no plano Hobby (docs/sandbox/pricing, conferido em 2026-10-03);
+# no Pro o teto é 24 horas, e SANDBOX_MINUTOS_MAX permite subir este valor
+MINUTOS_MAXIMOS = int(os.getenv("SANDBOX_MINUTOS_MAX", "45"))
 
 # A imagem é Ubuntu 26.04: o pip instala o Playwright no site do usuário, que o root não
 # enxerga; por isso o sudo vai dentro do comando, com PYTHONPATH (teste real de 2026-10-03)

@@ -14,7 +14,7 @@ from pydantic import BaseModel
 from . import cifra, config
 from .armazenamento import FINAIS, Armazenamento, UsuarioJaExiste
 from .calculo import consolidar
-from .sandbox import Disparador
+from .sandbox import MINUTOS_MAXIMOS, Disparador
 
 COOKIE = "sessao"
 VALIDADE = 30 * 24 * 3600
@@ -186,7 +186,7 @@ def cron(req: Request, arm: Armazenamento = Depends(armazenamento),
         arm.atualizar_coleta(registro.id, "concluida", progresso="nenhum usuário ativo")
         return {"ok": True, "usuarios": 0}
     try:
-        disp.disparar(["--todos"], 10 + 3 * ativos)
+        disp.disparar(["--todos"], min(10 + 3 * ativos, MINUTOS_MAXIMOS))
     except Exception as e:  # noqa: BLE001
         arm.atualizar_coleta(registro.id, "erro", erro=f"o coletor não iniciou: {type(e).__name__}")
         return _erro(503, "o coletor não iniciou")
