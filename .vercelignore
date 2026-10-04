@@ -7,3 +7,9 @@ scripts/
 iniciar.bat
 iniciar.sh
 .pytest_cache/
+.env.*
+.vercel/
+.venv/
+.superpowers/
+.claude/
+__pycache__/
