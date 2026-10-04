@@ -33,6 +33,8 @@ python -m venv .venv
 TEST_DATABASE_URL=... pytest tests/test_armazenamento.py   contrato também contra o Postgres
 ```
 
+Neon: projeto `banco-de-horas` (`<id do projeto no Neon>`, `aws-sa-east-1`), branches `main` e `testes`. As strings de conexão (pooled) ficam em `.env.neon`, fora do git; carregue com `set -a; . ./.env.neon; set +a` antes de `criar-esquema` ou dos testes de contrato.
+
 Dependências: `requirements.txt` é o que a Vercel instala (sem Playwright); `requirements-worker.txt` acrescenta Playwright e keyring (Sandbox e uso local); `requirements-dev.txt` acrescenta pytest, httpx e uvicorn.
 
 Testes:
