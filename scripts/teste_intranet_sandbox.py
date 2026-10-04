@@ -6,7 +6,9 @@ Uso (PowerShell, na raiz do repositório):
   $env:VERCEL_PROJECT_ID = "<id do projeto na Vercel (prj_...)>"
   .venv/Scripts/python scripts/teste_intranet_sandbox.py
 
-Pede usuário e senha no terminal. A senha vai só para o processo da coleta e não é gravada.
+As três variáveis também podem ficar no .env. Num terminal, pede usuário e senha; sem
+terminal, usa as credenciais do cofre do sistema (python -m banco configurar). A senha vai
+só para o processo da coleta e não é gravada.
 """
 from __future__ import annotations
 
@@ -15,10 +17,12 @@ import os
 import sys
 from pathlib import Path
 
-from dotenv import dotenv_values
+from dotenv import dotenv_values, load_dotenv
 from vercel.sandbox.sync import SandboxResources, create_sandbox
 
 RAIZ = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(RAIZ))
+load_dotenv(RAIZ / ".env")
 APP = "/vercel/app"
 DEPENDENCIAS_DNF = ("nss atk at-spi2-atk cups-libs libdrm libxkbcommon libXcomposite libXdamage "
                     "libXrandr libXfixes mesa-libgbm pango cairo alsa-lib libXScrnSaver gtk3")
@@ -34,8 +38,12 @@ def rodar(sb, rotulo: str, comando: str, sudo: bool = False, env: dict | None = 
 
 
 def main() -> None:
-    usuario = input("Usuário da intranet: ").strip()
-    senha = getpass.getpass("Senha (não aparece): ")
+    if sys.stdin.isatty():
+        usuario = input("Usuário da intranet: ").strip()
+        senha = getpass.getpass("Senha (não aparece): ")
+    else:
+        from banco import config
+        usuario, senha = config.credenciais()
     local = dotenv_values(RAIZ / ".env")
     from datetime import date
     hoje = date.today()
@@ -46,8 +54,9 @@ def main() -> None:
         sb.run_process("mkdir", ["-p", f"{APP}/banco"], check=True)
         for p in sorted((RAIZ / "banco").glob("*.py")):
             sb.fs.write_bytes(f"{APP}/banco/{p.name}", p.read_bytes())
-        sb.fs.write_bytes(f"{APP}/requirements.txt", (RAIZ / "requirements.txt").read_bytes())
-        rodar(sb, "pip", f"cd {APP} && python3 -m pip install -q -r requirements.txt")
+        for nome in ("requirements.txt", "requirements-worker.txt"):
+            sb.fs.write_bytes(f"{APP}/{nome}", (RAIZ / nome).read_bytes())
+        rodar(sb, "pip", f"cd {APP} && python3 -m pip install -q -r requirements-worker.txt")
         rodar(sb, "chromium", "python3 -m playwright install chromium")
         if rodar(sb, "deps (playwright)", "python3 -m playwright install-deps chromium", sudo=True) != 0:
             rodar(sb, "deps (dnf)", f"dnf install -y {DEPENDENCIAS_DNF}", sudo=True)
