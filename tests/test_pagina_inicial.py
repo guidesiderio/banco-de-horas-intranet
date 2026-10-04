@@ -82,3 +82,81 @@ def test_coleta_em_andamento_esconde_a_apresentacao(site, pagina):
     expect(pagina.locator("#abertura")).to_be_hidden()
     expect(pagina.locator("#comoFunciona")).to_be_hidden()
     expect(pagina.locator("#formEntrada")).to_be_hidden()
+
+
+def ativo_com_meses(arm, nome="ana", senha="certa", meses=range(3, 10)):
+    u = arm.criar_usuario(nome, cifra.cifrar(senha))
+    arm.confirmar_senha(u.id, u.senha_cifrada)
+    for m in meses:
+        arm.salvar_mes(u.id, {"ano": 2026, "mes": m, "dias": [], "resumo": {"saldo_mes": 0}}, "<html/>")
+
+
+def test_exemplo_abre_com_dados_ficticios(site, pagina):
+    base, arm, disp = site
+    pagina.goto(base + "/")
+    pagina.click("#verExemplo")
+    expect(pagina).to_have_url(base + "/#exemplo")
+    expect(pagina.locator("#faixaExemplo")).to_be_visible()
+    expect(pagina.locator("#saldoNumero")).to_have_text("+10:13:00")
+    expect(pagina.locator("#carimboLeitura")).to_have_text("Leitura: exemplo")
+    expect(pagina.locator("#conta")).to_be_hidden()
+    expect(pagina.locator("#rodapeConta")).to_be_hidden()
+    expect(pagina.locator("#abertura")).to_be_hidden()
+
+
+def test_voltar_sai_do_exemplo(site, pagina):
+    base, arm, disp = site
+    pagina.goto(base + "/")
+    pagina.click("#verExemplo")
+    expect(pagina.locator("#faixaExemplo")).to_be_visible()
+    pagina.go_back()
+    expect(pagina.locator("#abertura")).to_be_visible()
+    expect(pagina.locator("#faixaExemplo")).to_be_hidden()
+    expect(pagina.locator("#saldoNumero")).to_be_hidden()
+
+
+def test_endereco_do_exemplo_abre_direto(site, pagina):
+    base, arm, disp = site
+    pagina.goto(base + "/#exemplo")
+    expect(pagina.locator("#faixaExemplo")).to_be_visible()
+    expect(pagina.locator("#saldoNumero")).to_have_text("+10:13:00")
+
+
+def test_entrar_com_a_minha_conta_leva_ao_formulario(site, pagina):
+    base, arm, disp = site
+    pagina.goto(base + "/#exemplo")
+    pagina.click("#sairExemplo")
+    expect(pagina.locator("#formEntrada")).to_be_visible()
+    expect(pagina.locator("#formEntrada")).to_be_in_viewport()
+    expect(pagina.locator("#faixaExemplo")).to_be_hidden()
+    expect(pagina).to_have_url(base + "/")
+
+
+def test_falha_ao_carregar_o_exemplo_mantem_a_tela_inicial(site, pagina):
+    base, arm, disp = site
+    pagina.route("**/exemplo.json", lambda rota: rota.abort())
+    pagina.goto(base + "/")
+    pagina.click("#verExemplo")
+    expect(pagina.locator("#avisoTexto")).to_contain_text("Não consegui abrir o exemplo")
+    expect(pagina.locator("#abertura")).to_be_visible()
+    expect(pagina.locator("#faixaExemplo")).to_be_hidden()
+    expect(pagina).to_have_url(base + "/")
+
+
+def test_quem_tem_sessao_volta_ao_proprio_painel_no_ultimo_mes(site, pagina):
+    base, arm, disp = site
+    ativo_com_meses(arm)  # março a setembro: 7 meses, um a mais que o exemplo
+    pagina.goto(base + "/")
+    pagina.fill("#formEntrada input[name=usuario]", "ana")
+    pagina.fill("#formEntrada input[name=senha]", "certa")
+    pagina.click("#formEntrada button[type=submit]")
+    expect(pagina.locator("#conta")).to_be_visible()
+    pagina.goto(base + "/#exemplo")
+    pagina.reload()
+    expect(pagina.locator("#faixaExemplo")).to_be_visible()
+    expect(pagina.locator("#conta")).to_be_hidden()
+    expect(pagina.locator("#tituloDias")).to_have_text("Dia a dia, agosto de 2026")
+    pagina.click("#sairExemplo")
+    expect(pagina.locator("#conta")).to_be_visible()
+    # Sem voltar o seletor ao último mês, o índice 5 do exemplo mostraria agosto de novo
+    expect(pagina.locator("#tituloDias")).to_have_text("Dia a dia, setembro de 2026")

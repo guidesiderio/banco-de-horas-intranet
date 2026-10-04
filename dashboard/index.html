@@ -185,6 +185,9 @@ tr.fds td { color: #9a9383; }
 .como .status { margin-bottom: 16px; }
 .como p { margin: 0 0 8px; }
 .rodape-inicial { margin: 48px 0 0; font-size: 12px; color: var(--tinta-2); }
+.faixa-exemplo { position: sticky; top: 0; z-index: 10; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin: -8px 0 24px; padding: 10px 14px; background: var(--mostarda); border: var(--borda); box-shadow: var(--sombra); font-weight: 800; text-transform: uppercase; }
+.faixa-exemplo .botao { background: var(--papel); text-transform: none; }
+.faixa-exemplo .botao:hover { background: var(--mostarda-clara); }
 .rodape-conta { text-align: right; margin-top: 24px; }
 .link-discreto { background: none; border: 0; padding: 0; font: inherit; font-size: 12px; color: var(--tinta-2); text-decoration: underline; cursor: pointer; }
 
@@ -246,6 +249,10 @@ tr.fds td { color: #9a9383; }
   <span class="carimbo lateral">Estágio TJ-PI / banco de horas real</span>
 
   <div class="conteudo">
+    <div id="faixaExemplo" class="faixa-exemplo so-tela" hidden>
+      <span>Exemplo com dados fictícios</span>
+      <button id="sairExemplo" class="botao" type="button">Entrar com a minha conta</button>
+    </div>
     <header class="topo">
       <div class="marca">
         <div class="logo" aria-hidden="true">
@@ -428,7 +435,7 @@ function barraTexto(frac, largura = 12) {
   return `[${"|".repeat(n)}${"-".repeat(largura - n)}] ${Math.round(frac * 100)}%`;
 }
 
-let DADOS = null, gMeses = null, gDias = null, lidoEm = null;
+let DADOS = null, gMeses = null, gDias = null, lidoEm = null, exemplo = false;
 
 Chart.defaults.font.family = "'JetBrains Mono', Consolas, monospace";
 Chart.defaults.font.size = 11;
@@ -660,7 +667,7 @@ function irParaMes(idx) {
 }
 
 function render() {
-  document.getElementById("carimboLeitura").textContent = lidoEm
+  document.getElementById("carimboLeitura").textContent = exemplo ? "Leitura: exemplo" : lidoEm
     ? `Leitura: ${lidoEm.toLocaleDateString("pt-BR")} ${lidoEm.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`
     : "Leitura: --";
   if (!DADOS.meses.length) {
@@ -691,7 +698,15 @@ const ESTADOS = {
   coletando: "Senha aceita. Lendo seus meses na intranet",
 };
 
+// Troca o conjunto de dados; o seletor volta ao último mês, porque o índice do conjunto anterior não vale no novo
+function usarDados(d) {
+  DADOS = d;
+  document.getElementById("seletorMes").value = "";
+}
+
 function mostrarEntrada(msg) {
+  exemplo = false;
+  document.getElementById("faixaExemplo").hidden = true;
   document.body.classList.add("sem-sessao");
   document.getElementById("telaEntrada").hidden = false;
   document.getElementById("abertura").hidden = false;
@@ -711,8 +726,9 @@ function mostrarPainel() {
   document.body.classList.remove("sem-sessao");
   document.getElementById("telaEntrada").hidden = true;
   const local = !!DADOS.modo_local;
-  document.getElementById("conta").hidden = local;
-  document.getElementById("rodapeConta").hidden = local;
+  document.getElementById("faixaExemplo").hidden = !exemplo;
+  document.getElementById("conta").hidden = local || exemplo;
+  document.getElementById("rodapeConta").hidden = local || exemplo;
   document.getElementById("contaUsuario").textContent = DADOS.usuario || "";
   aviso(DADOS.situacao === "senha_desatualizada"
     ? "A intranet recusou sua senha na última coleta. Saia e entre de novo com a senha atual para voltar a receber atualizações."
@@ -723,11 +739,42 @@ async function carregar() {
   const [r] = await Promise.all([fetch("/api/dados"), document.fonts.ready]);
   if (r.status === 401) return mostrarEntrada();
   if (!r.ok) throw new Error(`resposta ${r.status}`);
-  DADOS = await r.json();
+  usarDados(await r.json());
+  exemplo = false;
   lidoEm = DADOS.atualizado_em ? new Date(DADOS.atualizado_em) : null;
   mostrarPainel();
   render();
 }
+
+async function mostrarExemplo() {
+  const [r] = await Promise.all([fetch("exemplo.json"), document.fonts.ready]);
+  if (!r.ok) throw new Error(`resposta ${r.status}`);
+  usarDados(await r.json());
+  exemplo = true;
+  lidoEm = null;
+  mostrarPainel();
+  render();
+  scrollTo(0, 0);
+}
+
+// Se o exemplo não carrega, tira o #exemplo do endereço e volta ao que a pessoa via antes
+async function abrirExemplo() {
+  try {
+    await mostrarExemplo();
+  } catch (err) {
+    history.replaceState(null, "", location.pathname + location.search);
+    await carregar().catch(() => {});
+    aviso("Não consegui abrir o exemplo: " + err.message);
+  }
+}
+
+async function sairDoExemplo() {
+  history.replaceState(null, "", location.pathname + location.search);
+  await carregar();
+  if (!document.getElementById("telaEntrada").hidden) rolarAte(document.getElementById("secaoEntrar"));
+}
+
+const abrirPeloEndereco = () => location.hash === "#exemplo" ? abrirExemplo() : carregar();
 
 const espera = ms => new Promise(ok => setTimeout(ok, ms));
 const rolarAte = el => el.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
@@ -789,6 +836,15 @@ document.getElementById("irEntrar").addEventListener("click", () => {
   rolarAte(document.getElementById("secaoEntrar"));
   document.getElementById("formEntrada").usuario.focus({ preventScroll: true });
 });
+document.getElementById("verExemplo").addEventListener("click", () => {
+  history.pushState(null, "", "#exemplo");
+  abrirExemplo();
+});
+document.getElementById("sairExemplo").addEventListener("click", () =>
+  sairDoExemplo().catch(err => aviso("Não consegui ler os dados: " + err.message)));
+// Voltar e avançar do navegador entram e saem do exemplo
+addEventListener("popstate", () =>
+  abrirPeloEndereco().catch(err => aviso("Não consegui ler os dados: " + err.message)));
 
 document.getElementById("sair").addEventListener("click", async () => {
   await fetch("/api/sair", { method: "POST" });
@@ -815,7 +871,7 @@ document.getElementById("acoes").addEventListener("click", e => {
 const redimensionarGraficos = () => [gMeses, gDias].forEach(g => g && g.resize());
 addEventListener("beforeprint", redimensionarGraficos);
 addEventListener("afterprint", redimensionarGraficos);
-carregar().catch(err => aviso("Não consegui ler os dados: " + err.message));
+abrirPeloEndereco().catch(err => aviso("Não consegui ler os dados: " + err.message));
 </script>
 </body>
 </html>
