@@ -299,6 +299,14 @@ def test_entrada_vazia(ctx):
     assert entrar(cliente, "  ", "x").status_code == 400
 
 
+def test_esperar_conferencia_alheia_nao_gasta_tentativas(ctx):
+    cliente, arm, disp = ctx
+    entrar(cliente, "nova", "certa")
+    for _ in range(10):
+        assert entrar(cliente, "nova", "outra").status_code == 409
+    assert arm.tentativas_desde("nova", datetime.now(timezone.utc) - timedelta(hours=1)) == 1
+
+
 def test_dashboard_estatico(ctx):
     cliente, arm, disp = ctx
     r = cliente.get("/")
@@ -310,5 +318,6 @@ def test_senha_diferente_durante_conferencia_nao_recebe_a_coleta_alheia(ctx):
     legitima = entrar(cliente, "nova", "certa").json()["coleta_id"]
     r = entrar(cliente, "nova", "chute")
     assert r.status_code == 409 and r.json().get("coleta_id") != legitima
+    assert r.headers["retry-after"] == "15" and 540 < r.json()["aguardar_s"] <= 600
     assert len(disp.chamadas) == 1
     assert cifra.decifrar(arm.buscar_usuario("nova").senha_cifrada) == "certa"

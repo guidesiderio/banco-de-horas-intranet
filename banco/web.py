@@ -21,6 +21,7 @@ VALIDADE = 30 * 24 * 3600
 MAX_TENTATIVAS = 3
 JANELA_TENTATIVAS = timedelta(hours=1)
 COLETA_REAPROVEITADA = timedelta(minutes=10)
+REENVIO_S = 15
 COLETA_ABANDONADA = timedelta(minutes=15)
 MINUTOS_ENTRADA = 15
 
@@ -96,8 +97,13 @@ def entrar(dados: Entrada, arm: Armazenamento = Depends(armazenamento),
             # Só quem digitou a mesma senha recebe o id: ele dá acesso à sessão da conta
             if cifra.senha_confere(senha, u.senha_pendente or u.senha_cifrada):
                 return JSONResponse({"coleta_id": aberta.id}, status_code=202)
-            return _erro(409, "Já existe uma conferência em andamento para este usuário. "
-                              "Espere alguns minutos e tente de novo.")
+            # A tela reenvia sozinha; o 409 sai antes de registrar a tentativa, então
+            # esperar não gasta o limite. aguardar_s é o pior caso (worker morto)
+            limite = aberta.inicio + COLETA_REAPROVEITADA - _agora()
+            return JSONResponse(
+                {"erro": "Já existe uma conferência em andamento para este usuário.",
+                 "aguardar_s": max(REENVIO_S, int(limite.total_seconds()))},
+                status_code=409, headers={"Retry-After": str(REENVIO_S)})
     if arm.tentativas_desde(nome, _agora() - JANELA_TENTATIVAS) >= MAX_TENTATIVAS:
         return _erro(429, "Muitas tentativas para este usuário. Espere uma hora e tente de novo.")
     arm.registrar_tentativa(nome)
