@@ -143,6 +143,9 @@ class Postgres:
     def apagar_tentativas(self, usuario_intranet):
         self._sql("delete from tentativas where usuario_intranet = %s", (usuario_intranet,))
 
+    def apagar_tentativas_antes(self, antes):
+        self._sql("delete from tentativas where em < %s", (antes,))
+
 
 if __name__ == "__main__":
     if sys.argv[1:] != ["criar-esquema"]:

@@ -177,6 +177,14 @@ def test_cron(ctx):
     assert disp.chamadas == [(["--todos"], 16)]
 
 
+def test_cron_apaga_tentativas_fora_da_janela(ctx):
+    cliente, arm, disp = ctx
+    agora = datetime.now(timezone.utc)
+    arm.tentativas = [("antiga", agora - timedelta(hours=2)), ("recente", agora - timedelta(minutes=30))]
+    cliente.get("/api/cron", headers={"Authorization": "Bearer cron-teste"})
+    assert [nome for nome, _ in arm.tentativas] == ["recente"]
+
+
 def test_cron_respeita_o_teto_da_sandbox(ctx):
     cliente, arm, disp = ctx
     for i in range(20):

@@ -118,6 +118,10 @@ def test_tentativas(arm):
     arm.apagar_tentativas("ana")
     assert arm.tentativas_desde("ana", agora() - timedelta(hours=1)) == 0
     assert arm.tentativas_desde("bia", agora() - timedelta(hours=1)) == 1
+    arm.apagar_tentativas_antes(agora() - timedelta(hours=1))
+    assert arm.tentativas_desde("bia", agora() - timedelta(hours=1)) == 1
+    arm.apagar_tentativas_antes(agora() + timedelta(seconds=5))
+    assert arm.tentativas_desde("bia", agora() - timedelta(hours=1)) == 0
 
 
 def test_arquivos_meses(tmp_path):

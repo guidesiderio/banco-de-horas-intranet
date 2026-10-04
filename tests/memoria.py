@@ -113,6 +113,9 @@ class Memoria:
     def apagar_tentativas(self, usuario_intranet):
         self.tentativas = [(nome, em) for nome, em in self.tentativas if nome != usuario_intranet]
 
+    def apagar_tentativas_antes(self, antes):
+        self.tentativas = [(nome, em) for nome, em in self.tentativas if em >= antes]
+
 
 class DisparadorFalso:
     def __init__(self):

@@ -186,6 +186,8 @@ def cron(req: Request, arm: Armazenamento = Depends(armazenamento),
          disp: Disparador = Depends(disparador)):
     if not _cron_autorizado(req):
         return _erro(401, "não autorizado")
+    # Fora da janela, a tentativa já não conta para o limite; guardá-la só reteria o login
+    arm.apagar_tentativas_antes(_agora() - JANELA_TENTATIVAS)
     ativos = len(arm.usuarios_ativos())
     registro = arm.criar_coleta(None, "cron")
     if ativos == 0:
