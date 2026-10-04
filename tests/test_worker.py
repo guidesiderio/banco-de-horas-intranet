@@ -200,6 +200,29 @@ def test_cadastro_ativado_por_outra_entrada_nao_e_apagado():
     assert cifra.decifrar(u.senha_cifrada) == "certa"
 
 
+def test_lote_em_partes_divide_pelo_id():
+    arm = Memoria()
+    for i in range(7):
+        u, _ = cadastro(arm, nome=f"u{i}", senha="s")
+        arm.confirmar_senha(u.id, u.senha_cifrada)
+        arm.marcar_historico_completo(u.id)
+    vistos = []
+    for parte in range(3):
+        col = coletor_falso()
+        executar_lote(arm, config.carregar(), coletor=col, parte=parte, partes=3)
+        ids = [c[2] for c in col.chamadas]
+        assert all(i % 3 == parte for i in ids)
+        vistos += ids
+    assert sorted(vistos) == [u.id for u in arm.usuarios_ativos()]
+
+
+@pytest.mark.parametrize("parte", ["3/3", "x", "-1/2", "0/0"])
+def test_main_recusa_parte_invalida(parte):
+    with pytest.raises(SystemExit) as e:
+        main(["--todos", "--parte", parte])
+    assert e.value.code == 2
+
+
 def test_resumo_erro_limita_tamanho():
     assert len(resumo_erro(RuntimeError("x" * 1000), None)) == 300
 

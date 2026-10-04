@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import hmac
+import math
 import os
+from concurrent.futures import ThreadPoolExecutor
 from collections.abc import Iterator
 from datetime import datetime, timedelta, timezone
 
@@ -25,6 +27,11 @@ COLETA_REAPROVEITADA = timedelta(minutes=10)
 REENVIO_S = 15
 COLETA_ABANDONADA = timedelta(minutes=15)
 MINUTOS_ENTRADA = 15
+# O lote coleta um usuário por vez, 17 a 25 s cada (produção, 2026-10-03). Com 60 usuários
+# por Sandbox, uma parte leva até 25 minutos, abaixo do teto de 45 do Hobby, que também
+# limita a 10 Sandboxes simultâneas
+USUARIOS_POR_PARTE = 60
+PARTES_MAXIMAS = 10
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -222,14 +229,29 @@ def cron(req: Request, arm: Armazenamento = Depends(armazenamento),
     registro = arm.criar_coleta(None, "cron")
     if ativos == 0:
         arm.atualizar_coleta(registro.id, "concluida", progresso="nenhum usuário ativo")
-        return {"ok": True, "usuarios": 0}
-    try:
-        disp.disparar(["--todos"], min(10 + 3 * ativos, MINUTOS_MAXIMOS))
-    except Exception as e:  # noqa: BLE001
-        arm.atualizar_coleta(registro.id, "erro", erro=f"o coletor não iniciou: {type(e).__name__}")
+        return {"ok": True, "usuarios": 0, "partes": 0}
+    partes = min(PARTES_MAXIMAS, math.ceil(ativos / USUARIOS_POR_PARTE))
+    minutos = min(10 + 3 * math.ceil(ativos / partes), MINUTOS_MAXIMOS)
+    args = [["--todos"] if partes == 1 else ["--todos", "--parte", f"{i}/{partes}"] for i in range(partes)]
+
+    def disparar(a: list[str]) -> str | None:
+        try:
+            disp.disparar(a, minutos)
+        except Exception as e:  # noqa: BLE001
+            return type(e).__name__
+        return None
+
+    # Em paralelo: cada disparo leva alguns segundos e a função tem 60 s (vercel.json)
+    with ThreadPoolExecutor(max_workers=partes) as ex:
+        falhas = [(i, nome) for i, nome in enumerate(ex.map(disparar, args)) if nome]
+    enviados = f"{ativos} usuários enviados ao coletor" + (f" em {partes} partes" if partes > 1 else "")
+    if falhas:
+        quais = ", ".join(f"parte {i + 1}: {nome}" for i, nome in falhas)
+        arm.atualizar_coleta(registro.id, "erro",
+                             erro=f"o coletor não iniciou em {len(falhas)} de {partes} partes ({quais})")
         return _erro(503, "o coletor não iniciou")
-    arm.atualizar_coleta(registro.id, "concluida", progresso=f"{ativos} usuários enviados ao coletor")
-    return {"ok": True, "usuarios": ativos}
+    arm.atualizar_coleta(registro.id, "concluida", progresso=enviados)
+    return {"ok": True, "usuarios": ativos, "partes": partes}
 
 
 @app.get("/api/conferir-lote")

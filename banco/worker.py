@@ -69,8 +69,10 @@ def executar_entrada(arm: Armazenamento, coleta_id: str, cfg: config.Config, col
         arm.atualizar_coleta(coleta_id, "concluida")
 
 
-def executar_lote(arm: Armazenamento, cfg: config.Config, coletor=coletar_intranet) -> None:
-    for u in arm.usuarios_ativos():
+def executar_lote(arm: Armazenamento, cfg: config.Config, coletor=coletar_intranet,
+                  parte: int = 0, partes: int = 1) -> None:
+    # A divisão pelo id não muda se alguém for ativado entre o cron e o início do worker
+    for u in [u for u in arm.usuarios_ativos() if u.id % partes == parte]:
         c = arm.criar_coleta(u.id, "cron")
         arm.atualizar_coleta(c.id, "coletando")
         senha = None
@@ -96,7 +98,14 @@ def main(argv: list[str] | None = None) -> int:
     grupo = ap.add_mutually_exclusive_group(required=True)
     grupo.add_argument("--coleta", help="id da coleta de entrada")
     grupo.add_argument("--todos", action="store_true", help="lote noturno")
+    ap.add_argument("--parte", default="0/1", help="i/n: esta Sandbox coleta os usuários com id %% n == i")
     args = ap.parse_args(argv)
+    try:
+        parte, partes = (int(x) for x in args.parte.split("/"))
+    except ValueError:
+        parte, partes = -1, 0
+    if not 0 <= parte < partes:
+        ap.error(f"--parte inválida: {args.parte}")
     try:
         cifra.verificar_chave()
     except cifra.ChaveAusente as e:
@@ -110,7 +119,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.coleta:
             executar_entrada(arm, args.coleta, cfg)
         else:
-            executar_lote(arm, cfg)
+            executar_lote(arm, cfg, parte=parte, partes=partes)
     finally:
         arm.fechar()
     return 0

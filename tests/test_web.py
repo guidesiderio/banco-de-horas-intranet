@@ -225,11 +225,11 @@ def test_cron(ctx):
     assert cliente.get("/api/cron").status_code == 401
     assert cliente.get("/api/cron", headers={"Authorization": "Bearer errado"}).status_code == 401
     ok = {"Authorization": "Bearer cron-teste"}
-    assert cliente.get("/api/cron", headers=ok).json() == {"ok": True, "usuarios": 0}
+    assert cliente.get("/api/cron", headers=ok).json() == {"ok": True, "usuarios": 0, "partes": 0}
     assert disp.chamadas == []
     ativo(arm, "ana")
     ativo(arm, "bia")
-    assert cliente.get("/api/cron", headers=ok).json() == {"ok": True, "usuarios": 2}
+    assert cliente.get("/api/cron", headers=ok).json() == {"ok": True, "usuarios": 2, "partes": 1}
     assert disp.chamadas == [(["--todos"], 16)]
 
 
@@ -247,6 +247,42 @@ def test_cron_respeita_o_teto_da_sandbox(ctx):
         ativo(arm, f"u{i}")
     cliente.get("/api/cron", headers={"Authorization": "Bearer cron-teste"})
     assert disp.chamadas == [(["--todos"], 45)]
+
+
+def test_cron_divide_o_lote_em_partes(ctx):
+    cliente, arm, disp = ctx
+    for i in range(130):
+        ativo(arm, f"u{i}")
+    r = cliente.get("/api/cron", headers=CRON).json()
+    assert r == {"ok": True, "usuarios": 130, "partes": 3}
+    assert sorted(disp.chamadas) == [(["--todos", "--parte", f"{i}/3"], 45) for i in range(3)]
+    registro = next(c for c in arm.coletas.values() if c.tipo == "cron")
+    assert registro.progresso == "130 usuários enviados ao coletor em 3 partes"
+
+
+def test_cron_nao_passa_de_dez_partes(ctx):
+    cliente, arm, disp = ctx
+    for i in range(700):
+        ativo(arm, f"u{i}")
+    assert cliente.get("/api/cron", headers=CRON).json()["partes"] == 10
+
+
+def test_cron_registra_parte_que_nao_iniciou(ctx):
+    cliente, arm, disp = ctx
+    for i in range(61):
+        ativo(arm, f"u{i}")
+    original = disp.disparar
+
+    def disparar(args, minutos):
+        if args[-1] == "1/2":
+            raise RuntimeError("cota")
+        original(args, minutos)
+    disp.disparar = disparar
+    assert cliente.get("/api/cron", headers=CRON).status_code == 503
+    assert disp.chamadas == [(["--todos", "--parte", "0/2"], 45)]
+    registro = next(c for c in arm.coletas.values() if c.tipo == "cron")
+    assert registro.erro == "o coletor não iniciou em 1 de 2 partes (parte 2: RuntimeError)"
+
 
 
 def test_conferir_lote(ctx, monkeypatch):
