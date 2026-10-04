@@ -26,3 +26,9 @@ def test_disparo_sem_configuracao_falha_antes_de_criar_sandbox(monkeypatch):
         monkeypatch.delenv(v, raising=False)
     with pytest.raises(RuntimeError, match="SNAPSHOT_ID"):
         sandbox.DisparadorSandbox.do_ambiente().disparar(["--todos"], 10)
+
+
+def test_dependencias_do_chromium_usam_o_playwright_do_usuario():
+    # Na imagem (Ubuntu), o pip instala no site do usuário e "sudo python3" não acha o pacote
+    for comando in sandbox.PREPARO_SISTEMA:
+        assert 'PYTHONPATH="$PW"' in comando and "sudo env" in comando

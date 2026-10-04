@@ -20,8 +20,11 @@ DOMINIOS_INTRANET = ["tjpi.jus.br", "*.tjpi.jus.br"]
 VARIAVEIS_WORKER = ["DATABASE_URL", "CHAVE_CIFRA", "INTRANET_LOGIN_URL", "INTRANET_FREQUENCIA_URL"]
 OBRIGATORIAS = ["SNAPSHOT_ID", "DATABASE_URL", "CHAVE_CIFRA", "INTRANET_LOGIN_URL"]
 
-PREPARO_SISTEMA = [  # roda com sudo; manter só o que a nota da Task 1 confirmou
-    f"{PYTHON} -m playwright install-deps chromium",
+# A imagem é Ubuntu 26.04: o pip instala o Playwright no site do usuário, que o root não
+# enxerga; por isso o sudo vai dentro do comando, com PYTHONPATH (teste real de 2026-10-03)
+PREPARO_SISTEMA = [
+    f'PW=$({PYTHON} -c "import os, playwright; print(os.path.dirname(os.path.dirname(playwright.__file__)))")'
+    f' && sudo env PYTHONPATH="$PW" {PYTHON} -m playwright install-deps chromium',
 ]
 PREPARO = [
     f"{PYTHON} -m pip install -q -r /tmp/req/requirements-worker.txt",
@@ -94,7 +97,7 @@ def criar_snapshot() -> str:
         for comando in PREPARO:
             sb.run_process("sh", ["-c", comando], check=True)
         for comando in PREPARO_SISTEMA:
-            sb.run_process("sh", ["-c", comando], sudo=True, check=True)
+            sb.run_process("sh", ["-c", comando], check=True)
         return sb.snapshot(expiration=0).id
 
 
