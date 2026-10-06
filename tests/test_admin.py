@@ -52,13 +52,16 @@ def test_sem_variavel_tudo_responde_404(adm, monkeypatch):
     assert cliente.post("/api/admin/entrar", json={"senha": SENHA}).status_code == 404
     assert cliente.get("/api/admin/resumo").status_code == 404
     assert cliente.get("/admin").status_code == 404
+    # Nem pelo arquivo estático
+    assert cliente.get("/admin.html").status_code == 404
 
 
 def test_pagina_do_admin(adm):
     cliente, arm, disp = adm
-    r = novo_cliente().get("/admin")
-    assert r.status_code == 200 and 'name="robots" content="noindex"' in r.text
-    assert r.headers["cache-control"] == "no-store"
+    for caminho in ("/admin", "/admin.html"):
+        r = novo_cliente().get(caminho)
+        assert r.status_code == 200 and 'name="robots" content="noindex"' in r.text
+        assert r.headers["cache-control"] == "no-store"
 
 
 def test_cookie_do_admin(monkeypatch, adm):

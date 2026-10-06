@@ -303,6 +303,8 @@ def conferir_lote(req: Request, teste: bool = False, arm: Armazenamento = Depend
 
 
 @app.get("/admin", include_in_schema=False)
+# O mount estático também serviria o arquivo por este caminho, sem a variável e com cache
+@app.get("/admin.html", include_in_schema=False)
 def pagina_admin():
     if not os.getenv("ADMIN_SENHA_HASH"):
         return _erro(404, "Not Found")
