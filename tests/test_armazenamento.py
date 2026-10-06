@@ -14,7 +14,7 @@ def _postgres():
     from banco.armazenamento_pg import Postgres
     arm = Postgres(url)
     arm.criar_esquema()
-    arm._sql("truncate tentativas, coletas, meses, usuarios restart identity cascade")
+    arm._sql("truncate tentativas, coletas, meses, usuarios, acoes_admin restart identity cascade")
     return arm
 
 
@@ -151,6 +151,61 @@ def test_tentativas(arm):
     assert arm.tentativas_desde("bia", agora() - timedelta(hours=1)) == 1
     arm.apagar_tentativas_antes(agora() + timedelta(seconds=5))
     assert arm.tentativas_desde("bia", agora() - timedelta(hours=1)) == 0
+
+
+def test_usuario_tem_data_de_cadastro(arm):
+    u = arm.criar_usuario("ana", b"x")
+    assert u.criado_em is not None
+    assert arm.usuario(u.id).criado_em == u.criado_em
+
+
+def test_usuarios_resumo(arm):
+    a = arm.criar_usuario("ana", b"x")
+    b = arm.criar_usuario("bia", b"y")
+    arm.confirmar_senha(a.id, b"x")
+    arm.salvar_mes(a.id, pagina(2026, 8), "<html/>")
+    arm.salvar_mes(a.id, pagina(2026, 9), "<html/>")
+    antiga = arm.criar_coleta(a.id, "entrada")
+    arm.atualizar_coleta(antiga.id, "concluida")
+    nova = arm.criar_coleta(a.id, "cron")
+    arm.atualizar_coleta(nova.id, "erro", erro="falhou")
+    arm.registrar_tentativa("ana")
+    arm.registrar_tentativa("ana")
+    arm.registrar_tentativa("outro")
+    r = arm.usuarios_resumo(agora() - timedelta(hours=1))
+    assert [x.id for x in r] == [a.id, b.id]
+    ra, rb = r
+    assert (ra.usuario_intranet, ra.situacao, ra.historico_completo) == ("ana", "ativo", False)
+    assert ra.criado_em is not None and ra.atualizado_em is not None
+    assert (ra.meses, ra.tentativas) == (2, 2)
+    assert (ra.ultima_coleta.id, ra.ultima_coleta.estado, ra.ultima_coleta.erro) == (nova.id, "erro", "falhou")
+    assert (rb.meses, rb.tentativas, rb.atualizado_em, rb.ultima_coleta) == (0, 0, None, None)
+    assert arm.usuarios_resumo(agora() + timedelta(minutes=1))[0].tentativas == 0
+
+
+def test_coletas_recentes(arm):
+    a = arm.criar_usuario("ana", b"x")
+    b = arm.criar_usuario("bia", b"y")
+    c1 = arm.criar_coleta(a.id, "entrada")
+    c2 = arm.criar_coleta(None, "cron")
+    c3 = arm.criar_coleta(b.id, "admin")
+    c4 = arm.criar_coleta(a.id, "admin")
+    assert [c.id for c in arm.coletas_recentes()] == [c4.id, c3.id, c2.id, c1.id]
+    assert [c.id for c in arm.coletas_recentes(tipo="admin")] == [c4.id, c3.id]
+    assert [c.id for c in arm.coletas_recentes(usuario_id=a.id)] == [c4.id, c1.id]
+    assert [c.id for c in arm.coletas_recentes(tipo="admin", usuario_id=a.id)] == [c4.id]
+    assert [c.id for c in arm.coletas_recentes(limite=2)] == [c4.id, c3.id]
+
+
+def test_acoes(arm):
+    arm.registrar_acao("entrar")
+    arm.registrar_acao("bloquear", 7, None)
+    arm.registrar_acao("recoletar", 7, "historico")
+    a = arm.acoes()
+    assert [(x.acao, x.usuario_id, x.detalhe) for x in a] == [
+        ("recoletar", 7, "historico"), ("bloquear", 7, None), ("entrar", None, None)]
+    assert all(x.em is not None and x.id for x in a)
+    assert [x.acao for x in arm.acoes(limite=1)] == ["recoletar"]
 
 
 def test_arquivos_meses(tmp_path):

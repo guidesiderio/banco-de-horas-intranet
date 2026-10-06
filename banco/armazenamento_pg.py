@@ -11,7 +11,7 @@ import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
-from .armazenamento import FINAIS, Coleta, Usuario, UsuarioJaExiste
+from .armazenamento import FINAIS, Acao, Coleta, ResumoUsuario, Usuario, UsuarioJaExiste
 
 ESQUEMA = Path(__file__).with_name("esquema.sql")
 
@@ -22,7 +22,7 @@ def _usuario(l: dict | None) -> Usuario | None:
     pendente = l["senha_pendente"]
     return Usuario(l["id"], l["usuario_intranet"], bytes(l["senha_cifrada"]),
                    bytes(pendente) if pendente is not None else None, l["situacao"],
-                   l["historico_completo"])
+                   l["historico_completo"], l["criado_em"])
 
 
 def _coleta(l: dict | None) -> Coleta | None:
@@ -158,6 +158,44 @@ class Postgres:
         return [_coleta(l) for l in self._sql(
             "select * from coletas where tipo = %s and inicio >= %s order by inicio",
             (tipo, desde), todas=True)]
+
+    def coletas_recentes(self, tipo=None, usuario_id=None, limite=50):
+        return [_coleta(l) for l in self._sql(
+            "select * from coletas where (%s::text is null or tipo = %s) "
+            "and (%s::bigint is null or usuario_id = %s) order by inicio desc limit %s",
+            (tipo, tipo, usuario_id, usuario_id, limite), todas=True)]
+
+    def usuarios_resumo(self, desde_tentativas):
+        linhas = self._sql(
+            "select u.id, u.usuario_intranet, u.situacao, u.historico_completo, u.criado_em, "
+            "m.n as meses, m.ultima as atualizado_em, "
+            "c.id as c_id, c.usuario_id as c_usuario_id, c.tipo as c_tipo, c.estado as c_estado, "
+            "c.progresso as c_progresso, c.erro as c_erro, c.inicio as c_inicio, c.fim as c_fim, "
+            "(select count(*) from tentativas t where t.usuario_intranet = u.usuario_intranet "
+            " and t.em >= %s) as tentativas "
+            "from usuarios u "
+            "left join lateral (select count(*) as n, max(coletado_em) as ultima from meses "
+            "                   where usuario_id = u.id) m on true "
+            "left join lateral (select * from coletas where usuario_id = u.id "
+            "                   order by inicio desc limit 1) c on true "
+            "order by u.id", (desde_tentativas,), todas=True)
+        saida = []
+        for l in linhas:
+            coleta = None
+            if l["c_id"] is not None:
+                coleta = _coleta({k[2:]: v for k, v in l.items() if k.startswith("c_")})
+            saida.append(ResumoUsuario(l["id"], l["usuario_intranet"], l["situacao"], l["historico_completo"],
+                                       l["criado_em"], l["meses"], l["atualizado_em"], coleta, l["tentativas"]))
+        return saida
+
+    # ações do administrador
+    def registrar_acao(self, acao, usuario_id=None, detalhe=None):
+        self._sql("insert into acoes_admin (acao, usuario_id, detalhe) values (%s, %s, %s)",
+                  (acao, usuario_id, detalhe))
+
+    def acoes(self, limite=100):
+        return [Acao(l["id"], l["em"], l["acao"], l["usuario_id"], l["detalhe"]) for l in self._sql(
+            "select * from acoes_admin order by em desc, id desc limit %s", (limite,), todas=True)]
 
     # tentativas
     def registrar_tentativa(self, usuario_intranet):
