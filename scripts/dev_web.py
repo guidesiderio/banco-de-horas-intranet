@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import uvicorn  # noqa: E402
 
 from banco import cifra, config, web  # noqa: E402
-from banco.worker import executar_entrada, executar_lote  # noqa: E402
+from banco.worker import executar_admin, executar_entrada, executar_lote  # noqa: E402
 from tests.intranet_simulada import iniciar  # noqa: E402
 from tests.memoria import Memoria  # noqa: E402
 
@@ -32,6 +32,8 @@ def main() -> None:
             cfg = config.carregar()
             if args[0] == "--coleta":
                 alvo = lambda: executar_entrada(arm, args[1], cfg)  # noqa: E731
+            elif args[0] == "--admin":
+                alvo = lambda: executar_admin(arm, args[1], args[3], cfg)  # noqa: E731
             else:
                 alvo = lambda: executar_lote(arm, cfg)  # noqa: E731
             threading.Thread(target=alvo, daemon=True).start()
