@@ -42,7 +42,8 @@ def test_hash_da_senha():
     assert admin.senha_confere(SENHA, HASH)
     assert not admin.senha_confere("outra", HASH)
     assert admin.gerar_hash(SENHA) != HASH  # sal novo a cada hash
-    for ruim in ("", "scrypt", "bcrypt:1:2:3:4:5", "scrypt:16384:8:1:@@@:@@@", HASH[:-10], "scrypt:x:8:1:YQ==:YQ=="):
+    for ruim in ("", "scrypt", "bcrypt:1:2:3:4:5", "scrypt:16384:8:1:@@@:@@@", HASH[:-10], "scrypt:x:8:1:YQ==:YQ==",
+                 "scrypt:99999999999999999999:8:1:YQ==:YQ==", "scrypt:-1:8:1:YQ==:YQ=="):
         assert not admin.senha_confere(SENHA, ruim)
 
 

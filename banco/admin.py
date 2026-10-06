@@ -51,8 +51,9 @@ def senha_confere(senha: str, guardado: str) -> bool:
         esperado = base64.b64decode(h, validate=True)
         calculado = hashlib.scrypt(senha.encode(), salt=base64.b64decode(sal, validate=True),
                                    n=int(n), r=int(r), p=int(p), dklen=len(esperado))
-    except (ValueError, binascii.Error):
-        # Valor colado pela metade na Vercel: trata como senha errada, nunca como erro 500
+    except (ValueError, TypeError, binascii.Error):
+        # Valor colado pela metade na Vercel: trata como senha errada, nunca como erro 500.
+        # TypeError: hashlib.scrypt recusa assim um n negativo ou grande demais
         return False
     return hmac.compare_digest(calculado, esperado)
 
