@@ -1,6 +1,7 @@
 """API do SaaS: entrada, sessão, dados, estado da coleta e cron. Serve também o dashboard."""
 from __future__ import annotations
 
+import contextvars
 import hmac
 import math
 import os
@@ -241,9 +242,13 @@ def cron(req: Request, arm: Armazenamento = Depends(armazenamento),
             return type(e).__name__
         return None
 
-    # Em paralelo: cada disparo leva alguns segundos e a função tem 60 s (vercel.json)
+    # Em paralelo: cada disparo leva alguns segundos e a função tem 60 s (vercel.json).
+    # As threads do pool não herdam as ContextVar da requisição, e é numa delas que o SDK
+    # da Vercel guarda o cabeçalho x-vercel-oidc-token; sem copiar o contexto, todo disparo
+    # do lote falhava com SandboxCredentialsError (alertas de 2026-10-05 e 2026-10-06)
     with ThreadPoolExecutor(max_workers=partes) as ex:
-        falhas = [(i, nome) for i, nome in enumerate(ex.map(disparar, args)) if nome]
+        futuros = [ex.submit(contextvars.copy_context().run, disparar, a) for a in args]
+        falhas = [(i, nome) for i, f in enumerate(futuros) if (nome := f.result())]
     enviados = f"{ativos} usuários enviados ao coletor" + (f" em {partes} partes" if partes > 1 else "")
     if falhas:
         quais = ", ".join(f"parte {i + 1}: {nome}" for i, nome in falhas)

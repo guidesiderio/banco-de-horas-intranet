@@ -285,6 +285,26 @@ def test_cron_registra_parte_que_nao_iniciou(ctx):
 
 
 
+def test_cron_leva_o_token_da_requisicao_a_cada_parte(ctx):
+    # Na Vercel, o runtime põe os cabeçalhos da requisição numa ContextVar, e o SDK da
+    # Sandbox tira dela o x-vercel-oidc-token; as partes rodam em threads do pool
+    from vercel.headers import get_headers, set_headers
+
+    cliente, arm, disp = ctx
+    for i in range(130):
+        ativo(arm, f"u{i}")
+    tokens = []
+    disp.disparar = lambda args, minutos: tokens.append((get_headers() or {}).get("x-vercel-oidc-token"))
+
+    async def runtime(scope, receive, send):
+        set_headers({"x-vercel-oidc-token": "token-da-requisicao"})
+        await web.app(scope, receive, send)
+
+    r = TestClient(runtime, base_url="https://testserver").get("/api/cron", headers=CRON)
+    assert r.status_code == 200
+    assert tokens == ["token-da-requisicao"] * 3
+
+
 def test_conferir_lote(ctx, monkeypatch):
     cliente, arm, disp = ctx
     enviados = []
