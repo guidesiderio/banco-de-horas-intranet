@@ -201,3 +201,36 @@ def test_filtro_de_coletas(site, pagina):
     expect(pagina.locator("#tabelaColetas tbody tr")).to_have_count(2)
     pagina.locator("#filtroTipo").select_option("entrada")
     expect(pagina.locator("#tabelaColetas tbody tr")).to_have_count(1)
+
+
+def test_ver_painel_do_usuario(site, pagina):
+    base, arm, disp = site
+    u = ativo(arm)
+    entrar(pagina, base)
+    expect(linha_de(pagina, "ana")).to_be_visible()
+    pagina.goto(f"{base}/?ver={u.id}")
+    expect(pagina.locator("#faixaAdmin")).to_be_visible()
+    expect(pagina.locator("#faixaAdminTexto")).to_have_text("Visão do administrador: ana")
+    expect(pagina.locator("#conta")).to_be_hidden()
+    expect(pagina.locator("#rodapeConta")).to_be_hidden()
+    expect(pagina.locator("#telaEntrada")).to_be_hidden()
+
+
+def test_ver_painel_sem_sessao_de_admin(site, pagina):
+    base, arm, disp = site
+    u = ativo(arm)
+    pagina.goto(f"{base}/?ver={u.id}")
+    expect(pagina.locator("#avisoTexto")).to_contain_text("Sessão de administrador expirada. Entre de novo em /admin.")
+    expect(pagina.locator("#telaEntrada")).to_be_hidden()
+    expect(pagina.locator("#faixaAdmin")).to_be_hidden()
+
+
+def test_painel_normal_nao_mostra_a_faixa_do_admin(site, pagina):
+    base, arm, disp = site
+    ativo(arm)
+    pagina.goto(base + "/")
+    pagina.locator("#formEntrada input[name=usuario]").fill("ana")
+    pagina.locator("#formEntrada input[name=senha]").fill("certa")
+    pagina.locator("#formEntrada button").click()
+    expect(pagina.locator("#conta")).to_be_visible()
+    expect(pagina.locator("#faixaAdmin")).to_be_hidden()
