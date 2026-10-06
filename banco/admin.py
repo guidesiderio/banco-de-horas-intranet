@@ -235,6 +235,48 @@ def excluir(id: int, dados: Confirmacao, arm: Armazenamento = Depends(web.armaze
     return {"ok": True}
 
 
+class Conferencia(BaseModel):
+    enviar_email: bool = False
+
+
+@rotas.post("/lote")
+def lote(arm: Armazenamento = Depends(web.armazenamento), disp: Disparador = Depends(web.disparador)):
+    r = web.disparar_lote(arm, disp)
+    arm.registrar_acao("lote", None, f"{r['usuarios']} usuários em {r['partes']} partes" if r["ok"] else r["erro"])
+    return r if r["ok"] else _erro(503, r["erro"])
+
+
+@rotas.post("/conferir-lote")
+def conferir_lote(dados: Conferencia, arm: Armazenamento = Depends(web.armazenamento)):
+    problemas = alerta.problemas_do_lote(arm, web._agora())
+    email = "não pedido"
+    if dados.enviar_email:
+        try:
+            email = web.avisar_por_email(problemas)
+        except Exception as e:  # noqa: BLE001
+            email = f"falhou: {type(e).__name__}"
+    arm.registrar_acao("conferir-lote", None, f"{len(problemas)} problemas; e-mail: {email}")
+    return {"problemas": problemas, "email": email}
+
+
+@rotas.post("/email-teste")
+def email_teste(arm: Armazenamento = Depends(web.armazenamento)):
+    try:
+        email = web.avisar_por_email([alerta.TESTE])
+    except Exception as e:  # noqa: BLE001
+        arm.registrar_acao("email-teste", None, f"falhou: {type(e).__name__}")
+        return _erro(502, f"O envio falhou: {type(e).__name__}")
+    arm.registrar_acao("email-teste", None, email)
+    return {"email": email}
+
+
+@rotas.post("/encerrar-abandonadas")
+def encerrar_abandonadas(arm: Armazenamento = Depends(web.armazenamento)):
+    n = web.encerrar_abandonadas(arm)
+    arm.registrar_acao("encerrar-abandonadas", None, f"{n} encerradas")
+    return {"encerradas": n}
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     if argv != ["gerar-hash"]:

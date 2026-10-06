@@ -276,3 +276,70 @@ def test_excluir_exige_o_login(adm):
     for metodo, caminho in [("POST", "bloquear"), ("POST", "reativar"), ("POST", "zerar-tentativas")]:
         assert cliente.request(metodo, f"/api/admin/usuarios/{u.id}/{caminho}").status_code == 404
     assert cliente.request("DELETE", f"/api/admin/usuarios/{u.id}", json={"confirmar": "ana"}).status_code == 404
+
+
+def test_disparar_lote(adm):
+    cliente, arm, disp = adm
+    ativo(arm)
+    r = cliente.post("/api/admin/lote")
+    assert r.json() == {"ok": True, "usuarios": 1, "partes": 1}
+    assert disp.chamadas == [(["--todos"], 13)]
+    assert acoes_de(arm) == [("lote", None, "1 usuários em 1 partes")]
+    disp.falhar = True
+    r = cliente.post("/api/admin/lote")
+    assert r.status_code == 503
+    assert r.json() == {"erro": "o coletor não iniciou em 1 de 1 partes (parte 1: RuntimeError)"}
+    assert acoes_de(arm)[0] == ("lote", None, "o coletor não iniciou em 1 de 1 partes (parte 1: RuntimeError)")
+
+
+def test_conferir_lote_sem_e_com_email(adm, monkeypatch):
+    cliente, arm, disp = adm
+    enviados = []
+    monkeypatch.setattr(web.alerta, "enviar", lambda p, chave, destino: enviados.append(p) or "id")
+    monkeypatch.setenv("RESEND_API_KEY", "re_teste")
+    monkeypatch.setenv("ALERTA_EMAIL", "eu@exemplo.com")
+    problemas = ["o lote não rodou nas últimas 20 horas"]
+    r = cliente.post("/api/admin/conferir-lote", json={})
+    assert r.json() == {"problemas": problemas, "email": "não pedido"} and enviados == []
+    r = cliente.post("/api/admin/conferir-lote", json={"enviar_email": True})
+    assert r.json() == {"problemas": problemas, "email": "enviado"} and enviados == [problemas]
+    assert acoes_de(arm)[0] == ("conferir-lote", None, "1 problemas; e-mail: enviado")
+
+
+def test_conferir_lote_com_falha_no_envio(adm, monkeypatch):
+    cliente, arm, disp = adm
+    monkeypatch.setenv("RESEND_API_KEY", "re_teste")
+    monkeypatch.setenv("ALERTA_EMAIL", "eu@exemplo.com")
+
+    def falha(*a):
+        raise OSError("rede")
+    monkeypatch.setattr(web.alerta, "enviar", falha)
+    r = cliente.post("/api/admin/conferir-lote", json={"enviar_email": True})
+    assert r.status_code == 200 and r.json()["email"] == "falhou: OSError"
+
+
+def test_email_de_teste(adm, monkeypatch):
+    cliente, arm, disp = adm
+    enviados = []
+    monkeypatch.setattr(web.alerta, "enviar", lambda p, chave, destino: enviados.append(p) or "id")
+    assert cliente.post("/api/admin/email-teste").json() == {"email": "sem configuração"}
+    monkeypatch.setenv("RESEND_API_KEY", "re_teste")
+    monkeypatch.setenv("ALERTA_EMAIL", "eu@exemplo.com")
+    assert cliente.post("/api/admin/email-teste").json() == {"email": "enviado"}
+    assert enviados == [[web.alerta.TESTE]]
+
+    def falha(*a):
+        raise OSError("rede")
+    monkeypatch.setattr(web.alerta, "enviar", falha)
+    r = cliente.post("/api/admin/email-teste")
+    assert r.status_code == 502 and r.json() == {"erro": "O envio falhou: OSError"}
+    assert [d for a, _, d in acoes_de(arm)] == ["falhou: OSError", "enviado", "sem configuração"]
+
+
+def test_encerrar_abandonadas(adm):
+    cliente, arm, disp = adm
+    r = cliente.post("/api/entrar", json={"usuario": "nova", "senha": "x"})
+    arm.coletas[r.json()["coleta_id"]].inicio -= timedelta(minutes=20)
+    assert cliente.post("/api/admin/encerrar-abandonadas").json() == {"encerradas": 1}
+    assert arm.buscar_usuario("nova") is None
+    assert acoes_de(arm) == [("encerrar-abandonadas", None, "1 encerradas")]
