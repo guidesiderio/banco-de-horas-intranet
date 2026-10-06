@@ -180,3 +180,99 @@ def test_registro_de_acoes(adm):
     arm.registrar_acao("bloquear", 3)
     [a, b] = cliente.get("/api/admin/acoes").json()
     assert (a["acao"], a["usuario_id"]) == ("bloquear", 3) and b["acao"] == "entrar"
+
+
+def acoes_de(arm):
+    return [(a.acao, a.usuario_id, a.detalhe) for a in arm.acoes() if a.acao not in ("entrar", "sair")]
+
+
+def test_recoletar(adm):
+    cliente, arm, disp = adm
+    u = ativo(arm)
+    r = cliente.post(f"/api/admin/usuarios/{u.id}/recoletar", json={"modo": "historico"})
+    assert r.status_code == 202
+    cid = r.json()["coleta_id"]
+    assert disp.chamadas == [(["--admin", cid, "--modo", "historico"], 15)]
+    c = arm.coleta(cid)
+    assert (c.tipo, c.usuario_id, c.estado) == ("admin", u.id, "pendente")
+    assert acoes_de(arm) == [("recoletar", u.id, "historico")]
+    # Outra recoleta com esta aberta é recusada
+    r = cliente.post(f"/api/admin/usuarios/{u.id}/recoletar", json={"modo": "recentes"})
+    assert r.status_code == 409 and len(disp.chamadas) == 1
+    # Depois de terminada, pode de novo
+    arm.atualizar_coleta(cid, "concluida")
+    assert cliente.post(f"/api/admin/usuarios/{u.id}/recoletar", json={"modo": "recentes"}).status_code == 202
+
+
+def test_recoleta_aberta_ha_mais_de_15_minutos_nao_trava(adm):
+    cliente, arm, disp = adm
+    u = ativo(arm)
+    cid = cliente.post(f"/api/admin/usuarios/{u.id}/recoletar", json={"modo": "recentes"}).json()["coleta_id"]
+    arm.coletas[cid].inicio -= timedelta(minutes=16)
+    assert cliente.post(f"/api/admin/usuarios/{u.id}/recoletar", json={"modo": "recentes"}).status_code == 202
+
+
+@pytest.mark.parametrize("situacao", ["validando", "bloqueado"])
+def test_recoleta_recusada_pela_situacao(adm, situacao):
+    cliente, arm, disp = adm
+    u = ativo(arm)
+    arm.definir_situacao(u.id, situacao)
+    r = cliente.post(f"/api/admin/usuarios/{u.id}/recoletar", json={"modo": "recentes"})
+    assert r.status_code == 409 and disp.chamadas == [] and acoes_de(arm) == []
+
+
+def test_recoleta_com_modo_invalido_ou_usuario_inexistente(adm):
+    cliente, arm, disp = adm
+    u = ativo(arm)
+    assert cliente.post(f"/api/admin/usuarios/{u.id}/recoletar", json={"modo": "tudo"}).status_code == 422
+    assert cliente.post("/api/admin/usuarios/999/recoletar", json={"modo": "recentes"}).status_code == 404
+    assert disp.chamadas == []
+
+
+def test_recoleta_que_nao_inicia(adm):
+    cliente, arm, disp = adm
+    u = ativo(arm)
+    disp.falhar = True
+    r = cliente.post(f"/api/admin/usuarios/{u.id}/recoletar", json={"modo": "recentes"})
+    assert r.status_code == 503
+    [c] = arm.coletas_recentes(tipo="admin")
+    assert (c.estado, c.erro) == ("erro", "o coletor não iniciou")
+    assert acoes_de(arm) == [("recoletar", u.id, "recentes: o coletor não iniciou")]
+
+
+def test_bloquear_e_reativar(adm):
+    cliente, arm, disp = adm
+    u = ativo(arm)
+    assert cliente.post(f"/api/admin/usuarios/{u.id}/reativar").status_code == 409
+    assert cliente.post(f"/api/admin/usuarios/{u.id}/bloquear").status_code == 200
+    assert arm.usuario(u.id).situacao == "bloqueado"
+    assert cliente.post(f"/api/admin/usuarios/{u.id}/reativar").status_code == 200
+    assert arm.usuario(u.id).situacao == "ativo"
+    assert acoes_de(arm) == [("reativar", u.id, None), ("bloquear", u.id, None)]
+
+
+def test_zerar_tentativas(adm):
+    cliente, arm, disp = adm
+    u = ativo(arm)
+    arm.registrar_tentativa("ana")
+    arm.registrar_tentativa("outro")
+    assert cliente.post(f"/api/admin/usuarios/{u.id}/zerar-tentativas").status_code == 200
+    assert [n for n, _ in arm.tentativas] == ["outro"]
+    assert acoes_de(arm) == [("zerar-tentativas", u.id, None)]
+
+
+def test_excluir_exige_o_login(adm):
+    cliente, arm, disp = adm
+    u = ativo(arm)
+    arm.registrar_tentativa("ana")
+    r = cliente.request("DELETE", f"/api/admin/usuarios/{u.id}", json={"confirmar": "outra"})
+    assert r.status_code == 400 and r.json() == {"erro": "O login digitado não confere."}
+    assert arm.usuario(u.id) is not None
+    r = cliente.request("DELETE", f"/api/admin/usuarios/{u.id}", json={"confirmar": " ana "})
+    assert r.status_code == 200
+    assert arm.usuario(u.id) is None and arm.meses(u.id) == [] and arm.tentativas == []
+    assert acoes_de(arm) == [("excluir", u.id, None)]
+    # Já excluído: 404 em qualquer ação
+    for metodo, caminho in [("POST", "bloquear"), ("POST", "reativar"), ("POST", "zerar-tentativas")]:
+        assert cliente.request(metodo, f"/api/admin/usuarios/{u.id}/{caminho}").status_code == 404
+    assert cliente.request("DELETE", f"/api/admin/usuarios/{u.id}", json={"confirmar": "ana"}).status_code == 404

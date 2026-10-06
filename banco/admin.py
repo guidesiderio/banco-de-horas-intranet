@@ -16,6 +16,7 @@ import sys
 from collections import Counter
 from dataclasses import asdict
 from datetime import timedelta
+from typing import Literal
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse
@@ -24,6 +25,7 @@ from pydantic import BaseModel
 
 from . import alerta, web
 from .armazenamento import Armazenamento
+from .sandbox import Disparador
 
 COOKIE = "admin"
 CAMINHO = "/api/admin"
@@ -163,6 +165,74 @@ def dados_do_usuario(id: int, arm: Armazenamento = Depends(web.armazenamento)):
 @rotas.get("/acoes")
 def acoes(arm: Armazenamento = Depends(web.armazenamento)):
     return [asdict(a) for a in arm.acoes(100)]
+
+
+class Recoleta(BaseModel):
+    modo: Literal["recentes", "historico"]
+
+
+class Confirmacao(BaseModel):
+    confirmar: str
+
+
+@rotas.post("/usuarios/{id}/recoletar")
+def recoletar(id: int, dados: Recoleta, arm: Armazenamento = Depends(web.armazenamento),
+              disp: Disparador = Depends(web.disparador)):
+    u = _usuario_ou_404(arm, id)
+    if u.situacao == "validando":
+        return _erro(409, "O cadastro ainda está sendo validado.")
+    if u.situacao == "bloqueado":
+        return _erro(409, "Conta bloqueada. Reative antes de recoletar.")
+    # Depois de COLETA_ABANDONADA, uma recoleta parada não impede outra
+    if arm.coleta_aberta(u.id, "admin", web._agora() - web.COLETA_ABANDONADA):
+        return _erro(409, "Já existe uma recoleta em andamento para este usuário.")
+    c = arm.criar_coleta(u.id, "admin")
+    try:
+        disp.disparar(["--admin", c.id, "--modo", dados.modo], web.MINUTOS_ENTRADA)
+    except Exception:  # noqa: BLE001
+        arm.atualizar_coleta(c.id, "erro", erro="o coletor não iniciou")
+        arm.registrar_acao("recoletar", u.id, f"{dados.modo}: o coletor não iniciou")
+        return _erro(503, "Não consegui iniciar a coleta agora. Tente de novo em alguns minutos.")
+    arm.registrar_acao("recoletar", u.id, dados.modo)
+    return JSONResponse({"coleta_id": c.id}, status_code=202)
+
+
+@rotas.post("/usuarios/{id}/bloquear")
+def bloquear(id: int, arm: Armazenamento = Depends(web.armazenamento)):
+    u = _usuario_ou_404(arm, id)
+    arm.definir_situacao(u.id, "bloqueado")
+    arm.registrar_acao("bloquear", u.id)
+    return {"ok": True}
+
+
+@rotas.post("/usuarios/{id}/reativar")
+def reativar(id: int, arm: Armazenamento = Depends(web.armazenamento)):
+    u = _usuario_ou_404(arm, id)
+    if u.situacao != "bloqueado":
+        return _erro(409, "A conta não está bloqueada.")
+    arm.definir_situacao(u.id, "ativo")
+    arm.registrar_acao("reativar", u.id)
+    return {"ok": True}
+
+
+@rotas.post("/usuarios/{id}/zerar-tentativas")
+def zerar_tentativas(id: int, arm: Armazenamento = Depends(web.armazenamento)):
+    u = _usuario_ou_404(arm, id)
+    arm.apagar_tentativas(u.usuario_intranet)
+    arm.registrar_acao("zerar-tentativas", u.id)
+    return {"ok": True}
+
+
+@rotas.delete("/usuarios/{id}")
+def excluir(id: int, dados: Confirmacao, arm: Armazenamento = Depends(web.armazenamento)):
+    u = _usuario_ou_404(arm, id)
+    if dados.confirmar.strip() != u.usuario_intranet:
+        return _erro(400, "O login digitado não confere.")
+    # O mesmo que "Excluir minha conta": usuário, meses e tentativas
+    arm.apagar_usuario(u.id)
+    arm.apagar_tentativas(u.usuario_intranet)
+    arm.registrar_acao("excluir", u.id)
+    return {"ok": True}
 
 
 def main(argv: list[str] | None = None) -> int:
