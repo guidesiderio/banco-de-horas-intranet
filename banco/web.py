@@ -28,6 +28,7 @@ COLETA_REAPROVEITADA = timedelta(minutes=10)
 REENVIO_S = 15
 COLETA_ABANDONADA = timedelta(minutes=15)
 MINUTOS_ENTRADA = 15
+BLOQUEADA = "Conta bloqueada. Fale com o responsável pelo serviço."
 # O lote coleta um usuário por vez, 17 a 25 s cada (produção, 2026-10-03). Com 60 usuários
 # por Sandbox, uma parte leva até 25 minutos, abaixo do teto de 45 do Hobby, que também
 # limita a 10 Sandboxes simultâneas
@@ -100,6 +101,9 @@ def entrar(dados: Entrada, arm: Armazenamento = Depends(armazenamento),
     if not nome or not senha:
         return _erro(400, "Informe usuário e senha da intranet.")
     u = arm.buscar_usuario(nome)
+    # Antes de tudo: bloqueio não gasta tentativa nem abre Sandbox, com qualquer senha
+    if u and u.situacao == "bloqueado":
+        return _erro(403, BLOQUEADA)
     if u and u.situacao == "ativo" and cifra.senha_confere(senha, u.senha_cifrada):
         resp = JSONResponse({"ok": True})
         _abrir_sessao(resp, u.id)
@@ -182,6 +186,8 @@ def dados(req: Request, arm: Armazenamento = Depends(armazenamento)):
     u = _usuario_da_sessao(req, arm)
     if u is None:
         return _erro(401, "Entre com sua conta da intranet.", fechar=True)
+    if u.situacao == "bloqueado":
+        return _erro(403, BLOQUEADA, fechar=True)
     corpo = consolidar(arm.meses(u.id))
     quando = arm.ultima_atualizacao(u.id)
     corpo["atualizado_em"] = quando.isoformat() if quando else None

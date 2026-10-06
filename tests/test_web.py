@@ -394,3 +394,31 @@ def test_pagina_inicial_tem_previa_do_link_e_icone(ctx):
     assert 'href="data:,"' not in html
     for caminho in ("/cartao.png", "/icone.svg", "/icone-180.png"):
         assert cliente.get(caminho).status_code == 200, caminho
+
+
+def test_conta_bloqueada_nao_entra_nem_gasta_tentativa(ctx):
+    cliente, arm, disp = ctx
+    u = ativo(arm)
+    arm.definir_situacao(u.id, "bloqueado")
+    for senha in ("certa", "outra"):
+        r = entrar(cliente, "ana", senha)
+        assert r.status_code == 403 and r.json() == {"erro": web.BLOQUEADA}
+        assert "sessao" not in r.cookies
+    assert arm.tentativas == [] and disp.chamadas == []
+
+
+def test_conta_bloqueada_perde_o_acesso_aos_dados(ctx):
+    cliente, arm, disp = ctx
+    u = ativo(arm)
+    entrar(cliente)
+    arm.definir_situacao(u.id, "bloqueado")
+    r = cliente.get("/api/dados")
+    assert r.status_code == 403 and r.json() == {"erro": web.BLOQUEADA}
+    assert 'sessao=""' in r.headers["set-cookie"]
+
+
+def test_conta_bloqueada_fica_fora_do_lote(ctx):
+    cliente, arm, disp = ctx
+    u = ativo(arm)
+    arm.definir_situacao(u.id, "bloqueado")
+    assert cliente.get("/api/cron", headers={"Authorization": "Bearer cron-teste"}).json()["usuarios"] == 0

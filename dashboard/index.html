@@ -750,6 +750,7 @@ function mostrarPainel() {
 async function carregar() {
   const [r] = await Promise.all([fetch("/api/dados"), document.fonts.ready]);
   if (r.status === 401) return mostrarEntrada();
+  if (r.status === 403) return mostrarEntrada((await r.json()).erro);
   if (!r.ok) throw new Error(`resposta ${r.status}`);
   usarDados(await r.json());
   exemplo = false;
