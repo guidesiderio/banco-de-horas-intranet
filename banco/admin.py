@@ -13,13 +13,16 @@ import hmac
 import os
 import secrets
 import sys
+from collections import Counter
+from dataclasses import asdict
+from datetime import timedelta
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 from pydantic import BaseModel
 
-from . import web
+from . import alerta, web
 from .armazenamento import Armazenamento
 
 COOKIE = "admin"
@@ -110,6 +113,56 @@ def sair(arm: Armazenamento = Depends(web.armazenamento)):
     resp = JSONResponse({"ok": True})
     resp.delete_cookie(COOKIE, path=CAMINHO, httponly=True, secure=True, samesite="strict")
     return resp
+
+
+def _usuario_ou_404(arm: Armazenamento, id: int):
+    u = arm.usuario(id)
+    if u is None:
+        raise Recusa(404, "Usuário não encontrado.")
+    return u
+
+
+@rotas.get("/resumo")
+def resumo(arm: Armazenamento = Depends(web.armazenamento)):
+    agora = web._agora()
+    usuarios = arm.usuarios_resumo(agora - web.JANELA_TENTATIVAS)
+    # A linha do disparo do lote é a coleta "cron" sem usuário
+    disparos = [c for c in arm.coletas_desde("cron", agora - timedelta(days=7)) if c.usuario_id is None]
+    return {
+        "usuarios": len(usuarios),
+        "por_situacao": dict(Counter(u.situacao for u in usuarios)),
+        "ultimo_lote": asdict(disparos[-1]) if disparos else None,
+        "problemas": alerta.problemas_do_lote(arm, agora),
+    }
+
+
+@rotas.get("/usuarios")
+def usuarios(arm: Armazenamento = Depends(web.armazenamento)):
+    return [asdict(u) for u in arm.usuarios_resumo(web._agora() - web.JANELA_TENTATIVAS)]
+
+
+@rotas.get("/coletas")
+def coletas(tipo: str | None = None, usuario_id: int | None = None,
+            limite: int = Query(50, ge=1, le=200), arm: Armazenamento = Depends(web.armazenamento)):
+    return [asdict(c) for c in arm.coletas_recentes(tipo, usuario_id, limite)]
+
+
+@rotas.get("/coletas/{coleta_id}")
+def coleta(coleta_id: str, arm: Armazenamento = Depends(web.armazenamento)):
+    c = arm.coleta(coleta_id)
+    if c is None:
+        return _erro(404, "Coleta não encontrada.")
+    return asdict(c)
+
+
+@rotas.get("/usuarios/{id}/dados")
+def dados_do_usuario(id: int, arm: Armazenamento = Depends(web.armazenamento)):
+    return web.corpo_dados(arm, _usuario_ou_404(arm, id))
+
+
+@rotas.get("/acoes")
+def acoes(arm: Armazenamento = Depends(web.armazenamento)):
+    return [asdict(a) for a in arm.acoes(100)]
 
 
 def main(argv: list[str] | None = None) -> int:

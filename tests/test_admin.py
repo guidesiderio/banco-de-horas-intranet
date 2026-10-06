@@ -114,3 +114,69 @@ def test_entrar_e_sair_ficam_no_registro(adm):
     assert cliente.post("/api/admin/sair").status_code == 200
     assert cliente.get("/api/admin/resumo").status_code == 401
     assert [a.acao for a in arm.acoes()] == ["sair", "entrar"]
+
+
+def test_resumo(adm):
+    cliente, arm, disp = adm
+    ativo(arm, "ana")
+    b = ativo(arm, "bia")
+    arm.definir_situacao(b.id, "bloqueado")
+    r = cliente.get("/api/admin/resumo").json()
+    assert r["usuarios"] == 2 and r["por_situacao"] == {"ativo": 1, "bloqueado": 1}
+    assert r["ultimo_lote"] is None and r["problemas"] == ["o lote não rodou nas últimas 20 horas"]
+    web.disparar_lote(arm, disp)
+    r = cliente.get("/api/admin/resumo").json()
+    assert r["ultimo_lote"]["estado"] == "concluida" and r["ultimo_lote"]["usuario_id"] is None
+    assert r["ultimo_lote"]["progresso"] == "1 usuários enviados ao coletor"
+
+
+def test_lista_de_usuarios(adm):
+    cliente, arm, disp = adm
+    u = ativo(arm)
+    arm.registrar_tentativa("ana")
+    c = arm.criar_coleta(u.id, "cron")
+    arm.atualizar_coleta(c.id, "erro", erro="falhou")
+    [x] = cliente.get("/api/admin/usuarios").json()
+    assert (x["id"], x["usuario_intranet"], x["situacao"], x["meses"], x["tentativas"]) == (u.id, "ana", "ativo", 1, 1)
+    assert x["ultima_coleta"]["erro"] == "falhou" and x["criado_em"] and x["atualizado_em"]
+    assert "senha_cifrada" not in x and "senha_pendente" not in x
+
+
+def test_coletas_com_filtro_e_limite(adm):
+    cliente, arm, disp = adm
+    u = ativo(arm)
+    a = arm.criar_coleta(u.id, "entrada")
+    b = arm.criar_coleta(None, "cron")
+    assert [c["id"] for c in cliente.get("/api/admin/coletas").json()] == [b.id, a.id]
+    assert [c["id"] for c in cliente.get("/api/admin/coletas?tipo=entrada").json()] == [a.id]
+    assert [c["id"] for c in cliente.get(f"/api/admin/coletas?usuario_id={u.id}").json()] == [a.id]
+    assert len(cliente.get("/api/admin/coletas?limite=1").json()) == 1
+    for ruim in ("limite=0", "limite=201", "usuario_id=x"):
+        assert cliente.get(f"/api/admin/coletas?{ruim}").status_code == 422
+
+
+def test_estado_de_uma_coleta(adm):
+    cliente, arm, disp = adm
+    c = arm.criar_coleta(None, "cron")
+    arm.atualizar_coleta(c.id, "coletando", progresso="mês 1 de 2")
+    r = cliente.get(f"/api/admin/coletas/{c.id}").json()
+    assert (r["estado"], r["progresso"], r["tipo"]) == ("coletando", "mês 1 de 2", "cron")
+    assert cliente.get("/api/admin/coletas/nao-existe").status_code == 404
+
+
+def test_painel_de_um_usuario_inclusive_bloqueado(adm):
+    cliente, arm, disp = adm
+    u = ativo(arm)
+    arm.definir_situacao(u.id, "bloqueado")
+    r = cliente.get(f"/api/admin/usuarios/{u.id}/dados").json()
+    assert r["usuario"] == "ana" and r["situacao"] == "bloqueado"
+    assert r["totais"]["saldo_acumulado_sistema"] == 3600
+    r = cliente.get("/api/admin/usuarios/999/dados")
+    assert r.status_code == 404 and r.json() == {"erro": "Usuário não encontrado."}
+
+
+def test_registro_de_acoes(adm):
+    cliente, arm, disp = adm
+    arm.registrar_acao("bloquear", 3)
+    [a, b] = cliente.get("/api/admin/acoes").json()
+    assert (a["acao"], a["usuario_id"]) == ("bloquear", 3) and b["acao"] == "entrar"
