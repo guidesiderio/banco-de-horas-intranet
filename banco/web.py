@@ -162,9 +162,11 @@ def _encerrar_abandonada(arm: Armazenamento, c: Coleta) -> None:
         arm.definir_senha_pendente(u.id, None)
 
 
-def encerrar_abandonadas(arm: Armazenamento) -> None:
-    for c in arm.coletas_abertas_antes("entrada", _agora() - COLETA_ABANDONADA):
+def encerrar_abandonadas(arm: Armazenamento) -> int:
+    abandonadas = arm.coletas_abertas_antes("entrada", _agora() - COLETA_ABANDONADA)
+    for c in abandonadas:
         _encerrar_abandonada(arm, c)
+    return len(abandonadas)
 
 
 @app.get("/api/coleta/{coleta_id}")
@@ -181,6 +183,15 @@ def estado_coleta(coleta_id: str, arm: Armazenamento = Depends(armazenamento)):
     return resp
 
 
+def corpo_dados(arm: Armazenamento, u) -> dict:
+    corpo = consolidar(arm.meses(u.id))
+    quando = arm.ultima_atualizacao(u.id)
+    corpo["atualizado_em"] = quando.isoformat() if quando else None
+    corpo["situacao"] = u.situacao
+    corpo["usuario"] = u.usuario_intranet
+    return corpo
+
+
 @app.get("/api/dados")
 def dados(req: Request, arm: Armazenamento = Depends(armazenamento)):
     u = _usuario_da_sessao(req, arm)
@@ -188,12 +199,7 @@ def dados(req: Request, arm: Armazenamento = Depends(armazenamento)):
         return _erro(401, "Entre com sua conta da intranet.", fechar=True)
     if u.situacao == "bloqueado":
         return _erro(403, BLOQUEADA, fechar=True)
-    corpo = consolidar(arm.meses(u.id))
-    quando = arm.ultima_atualizacao(u.id)
-    corpo["atualizado_em"] = quando.isoformat() if quando else None
-    corpo["situacao"] = u.situacao
-    corpo["usuario"] = u.usuario_intranet
-    return corpo
+    return corpo_dados(arm, u)
 
 
 @app.post("/api/sair")
@@ -222,11 +228,8 @@ def _cron_autorizado(req: Request) -> bool:
     return bool(segredo) and hmac.compare_digest(recebido.encode(), f"Bearer {segredo}".encode())
 
 
-@app.get("/api/cron")
-def cron(req: Request, arm: Armazenamento = Depends(armazenamento),
-         disp: Disparador = Depends(disparador)):
-    if not _cron_autorizado(req):
-        return _erro(401, "não autorizado")
+def disparar_lote(arm: Armazenamento, disp: Disparador) -> dict:
+    """O lote noturno; usado pelo cron e pelo painel de controle."""
     # Fora da janela, a tentativa já não conta para o limite; guardá-la só reteria o login
     arm.apagar_tentativas_antes(_agora() - JANELA_TENTATIVAS)
     # Sem isso, quem fechou a aba na primeira entrada ficaria como "validando" até alguém
@@ -258,11 +261,31 @@ def cron(req: Request, arm: Armazenamento = Depends(armazenamento),
     enviados = f"{ativos} usuários enviados ao coletor" + (f" em {partes} partes" if partes > 1 else "")
     if falhas:
         quais = ", ".join(f"parte {i + 1}: {nome}" for i, nome in falhas)
-        arm.atualizar_coleta(registro.id, "erro",
-                             erro=f"o coletor não iniciou em {len(falhas)} de {partes} partes ({quais})")
-        return _erro(503, "o coletor não iniciou")
+        erro = f"o coletor não iniciou em {len(falhas)} de {partes} partes ({quais})"
+        arm.atualizar_coleta(registro.id, "erro", erro=erro)
+        return {"ok": False, "erro": erro}
     arm.atualizar_coleta(registro.id, "concluida", progresso=enviados)
     return {"ok": True, "usuarios": ativos, "partes": partes}
+
+
+@app.get("/api/cron")
+def cron(req: Request, arm: Armazenamento = Depends(armazenamento),
+         disp: Disparador = Depends(disparador)):
+    if not _cron_autorizado(req):
+        return _erro(401, "não autorizado")
+    r = disparar_lote(arm, disp)
+    return r if r["ok"] else _erro(503, "o coletor não iniciou")
+
+
+def avisar_por_email(problemas: list[str]) -> str:
+    """Manda os problemas para ALERTA_EMAIL. Levanta a exceção do envio se o Resend falhar."""
+    chave, destino = os.getenv("RESEND_API_KEY", ""), os.getenv("ALERTA_EMAIL", "")
+    if not problemas:
+        return "não precisou"
+    if not (chave and destino):
+        return "sem configuração"
+    alerta.enviar(problemas, chave, destino)
+    return "enviado"
 
 
 @app.get("/api/conferir-lote")
@@ -271,18 +294,11 @@ def conferir_lote(req: Request, teste: bool = False, arm: Armazenamento = Depend
         return _erro(401, "não autorizado")
     # ?teste=1 manda um e-mail mesmo sem falha, para conferir RESEND_API_KEY e ALERTA_EMAIL
     problemas = [alerta.TESTE] if teste else alerta.problemas_do_lote(arm, _agora())
-    chave, destino = os.getenv("RESEND_API_KEY", ""), os.getenv("ALERTA_EMAIL", "")
-    if not problemas:
-        email = "não precisou"
-    elif not (chave and destino):
-        email = "sem configuração"
-    else:
-        try:
-            alerta.enviar(problemas, chave, destino)
-            email = "enviado"
-        except Exception as e:  # noqa: BLE001
-            return JSONResponse({"ok": False, "problemas": problemas, "email": f"falhou: {type(e).__name__}"},
-                                status_code=502)
+    try:
+        email = avisar_por_email(problemas)
+    except Exception as e:  # noqa: BLE001
+        return JSONResponse({"ok": False, "problemas": problemas, "email": f"falhou: {type(e).__name__}"},
+                            status_code=502)
     return {"ok": True, "problemas": problemas, "email": email}
 
 
