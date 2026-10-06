@@ -34,7 +34,7 @@ Também descartados: entrar no admin com um login da intranet listado em variáv
 
 ## Autenticação
 
-`ADMIN_SENHA_HASH` guarda o hash da senha calculado com `hashlib.scrypt`, no formato `scrypt$<n>$<r>$<p>$<sal base64>$<hash base64>`. A comparação usa `hmac.compare_digest`. O valor é gerado por `python -m banco.admin gerar-hash`, que pede a senha duas vezes com `getpass` e imprime a linha para colar na Vercel. Sem a variável, todas as rotas `/api/admin/*` e `GET /admin` respondem 404.
+`ADMIN_SENHA_HASH` guarda o hash da senha calculado com `hashlib.scrypt`, no formato `scrypt:<n>:<r>:<p>:<sal base64>:<hash base64>` (dois-pontos, e não `$`, para o valor não ser expandido por shell nem por `.env`). A comparação usa `hmac.compare_digest`. O valor é gerado por `python -m banco.admin gerar-hash`, que pede a senha duas vezes com `getpass` e imprime a linha para colar na Vercel. Sem a variável, todas as rotas `/api/admin/*` e `GET /admin` respondem 404.
 
 `POST /api/admin/entrar` com `{senha}`:
 
@@ -121,13 +121,14 @@ Comandos de operação (cada um registra a ação, com o resultado resumido em `
 - `SenhaInvalida` marca o usuário `senha_desatualizada` e a coleta como erro ("a intranet recusou a senha guardada");
 - `ErroColeta` e qualquer outra exceção marcam a coleta como erro com a mensagem;
 - com `historico` concluído, chama `marcar_historico_completo`;
+- se o usuário estava `senha_desatualizada` e a coleta terminou, volta a `ativo`, porque a senha guardada voltou a funcionar;
 - termina com a coleta `concluida`.
 
 O alerta do lote não muda: só conta coletas `cron`. O pacote `banco` é enviado à Sandbox a cada disparo, então o snapshot não precisa ser recriado.
 
 ## Tela
 
-`GET /admin` em `web.py`, registrada antes do `mount`, devolve `dashboard/admin.html` (404 sem `ADMIN_SENHA_HASH`). A página tem `<meta name="robots" content="noindex">` e nenhum link da página pública aponta para ela.
+`GET /admin` em `web.py`, registrada antes do `mount`, devolve `dashboard/admin.html` (404 sem `ADMIN_SENHA_HASH`). A página tem `<meta name="robots" content="noindex">` e nenhum link da página pública aponta para ela. O arquivo também fica acessível como `/admin.html` pelos arquivos estáticos; isso não expõe nada, porque a página não traz dados e toda informação vem das rotas protegidas.
 
 Arquivo único (HTML, CSS e JS), no tema do dashboard, com a fonte de `dashboard/vendor/`. Ao abrir, chama `GET /api/admin/resumo`; com 401, mostra a tela de entrada (um campo de senha e as mensagens de 401 e 429). Depois de entrar, cinco painéis com selos numerados:
 
@@ -145,7 +146,7 @@ O cabeçalho tem o botão Sair. A página não usa `alert`, `confirm` nem `promp
 
 - os dados vêm de `/api/admin/usuarios/<id>/dados` (o cookie `admin` vai junto, porque o caminho começa com `/api/admin`);
 - Sair, Excluir conta e o rodapé da conta ficam ocultos, como no modo local e no exemplo;
-- um carimbo mostra "Visão do administrador: <login>";
+- uma faixa no topo, no estilo da faixa do exemplo, mostra "Visão do administrador: <login>";
 - 401 mostra "Sessão de administrador expirada. Entre de novo em /admin." no lugar da tela de entrada do estagiário.
 
 Nenhuma mudança no `render()` nem no tema.
