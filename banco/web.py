@@ -10,7 +10,7 @@ from collections.abc import Iterator
 from datetime import datetime, timedelta, timezone
 
 from fastapi import Depends, FastAPI, Request
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 from pydantic import BaseModel
@@ -302,4 +302,23 @@ def conferir_lote(req: Request, teste: bool = False, arm: Armazenamento = Depend
     return {"ok": True, "problemas": problemas, "email": email}
 
 
-app.mount("/", StaticFiles(directory=str(config.RAIZ / "dashboard"), html=True), name="dashboard")
+@app.get("/admin", include_in_schema=False)
+def pagina_admin():
+    if not os.getenv("ADMIN_SENHA_HASH"):
+        return _erro(404, "Not Found")
+    return FileResponse(config.RAIZ / "dashboard" / "admin.html", headers={"Cache-Control": "no-store"})
+
+
+def ligar_admin(admin) -> None:
+    """Chamada no fim de admin.py. O mount do dashboard vem por último: ele responde a qualquer
+    caminho, e uma rota incluída depois dele nunca seria alcançada."""
+    app.add_exception_handler(admin.Recusa, admin.tratar_recusa)
+    app.include_router(admin.publicas)
+    app.include_router(admin.rotas)
+    app.mount("/", StaticFiles(directory=str(config.RAIZ / "dashboard"), html=True), name="dashboard")
+
+
+# Importado aqui, depois de todas as definições: admin.py usa as dependências deste módulo e,
+# ao terminar de carregar, chama ligar_admin. Se admin.py for importado primeiro, este import
+# devolve o módulo pela metade e a ligação acontece quando ele terminar
+from . import admin  # noqa: E402, F401
