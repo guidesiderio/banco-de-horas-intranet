@@ -295,6 +295,18 @@ def test_recoleta_do_admin_de_usuario_apagado_encerra_com_erro():
     assert (arm.coleta(c.id).estado, arm.coleta(c.id).erro) == ("erro", "usuário não encontrado")
 
 
+def test_recoleta_do_admin_de_conta_bloqueada_depois_do_disparo_nao_coleta():
+    arm = Memoria()
+    u = usuario_ativo(arm)
+    c = arm.criar_coleta(u.id, "admin")
+    arm.definir_situacao(u.id, "bloqueado")
+    col = coletor_falso()
+    executar_admin(arm, c.id, "recentes", config.carregar(), coletor=col)
+    assert col.chamadas == [] and arm.meses(u.id) == []
+    assert (arm.coleta(c.id).estado, arm.coleta(c.id).erro) == ("erro", "conta bloqueada")
+    assert arm.usuario(u.id).situacao == "bloqueado"
+
+
 def test_recoleta_do_admin_de_coleta_inexistente_nao_quebra():
     executar_admin(Memoria(), "00000000-0000-0000-0000-000000000000", "recentes", config.carregar(),
                    coletor=coletor_falso())
