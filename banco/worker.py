@@ -1,4 +1,4 @@
-"""Ponto de entrada da Sandbox: python -m banco.worker --coleta <id> | --todos"""
+"""Ponto de entrada da Sandbox: python -m banco.worker --coleta <id> | --todos | --admin <id> --modo <m>"""
 from __future__ import annotations
 
 import argparse
@@ -93,13 +93,50 @@ def executar_lote(arm: Armazenamento, cfg: config.Config, coletor=coletar_intran
             arm.atualizar_coleta(c.id, "concluida")
 
 
+def executar_admin(arm: Armazenamento, coleta_id: str, modo: str, cfg: config.Config,
+                   coletor=coletar_intranet) -> None:
+    """Recoleta pedida pelo painel de controle, com a senha guardada (sem senha pendente)."""
+    c = arm.coleta(coleta_id)
+    u = arm.usuario(c.usuario_id) if c and c.usuario_id is not None else None
+    if u is None:
+        if c:
+            arm.atualizar_coleta(coleta_id, "erro", erro="usuário não encontrado")
+        return
+    arm.atualizar_coleta(coleta_id, "coletando")
+    senha = None
+
+    def ao_progredir(i: int, n: int, ano: int, mes: int) -> None:
+        arm.atualizar_coleta(coleta_id, "coletando", progresso=f"mês {i} de {n}")
+
+    try:
+        senha = cifra.decifrar(u.senha_cifrada)
+        coletor(u.usuario_intranet, senha, arm, u.id, modo, cfg, ao_progredir=ao_progredir)
+    except SenhaInvalida:
+        arm.definir_situacao(u.id, "senha_desatualizada")
+        arm.atualizar_coleta(coleta_id, "erro", erro="a intranet recusou a senha guardada")
+    except Exception as e:  # noqa: BLE001
+        arm.atualizar_coleta(coleta_id, "erro", erro=resumo_erro(e, senha))
+    else:
+        if modo == "historico":
+            arm.marcar_historico_completo(u.id)
+        # A senha guardada voltou a funcionar; relê para não desfazer um bloqueio feito no meio
+        atual = arm.usuario(u.id)
+        if atual and atual.situacao == "senha_desatualizada":
+            arm.definir_situacao(u.id, "ativo")
+        arm.atualizar_coleta(coleta_id, "concluida")
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m banco.worker")
     grupo = ap.add_mutually_exclusive_group(required=True)
     grupo.add_argument("--coleta", help="id da coleta de entrada")
     grupo.add_argument("--todos", action="store_true", help="lote noturno")
+    grupo.add_argument("--admin", help="id da coleta pedida pelo painel de controle")
+    ap.add_argument("--modo", choices=["recentes", "historico"], help="modo da coleta do --admin")
     ap.add_argument("--parte", default="0/1", help="i/n: esta Sandbox coleta os usuários com id %% n == i")
     args = ap.parse_args(argv)
+    if bool(args.admin) != bool(args.modo):
+        ap.error("--modo acompanha --admin, e só ele")
     try:
         parte, partes = (int(x) for x in args.parte.split("/"))
     except ValueError:
@@ -118,6 +155,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.coleta:
             executar_entrada(arm, args.coleta, cfg)
+        elif args.admin:
+            executar_admin(arm, args.admin, args.modo, cfg)
         else:
             executar_lote(arm, cfg, parte=parte, partes=partes)
     finally:

@@ -37,3 +37,14 @@ create table if not exists tentativas (
   em               timestamptz not null default now()
 );
 create index if not exists tentativas_nome on tentativas (usuario_intranet, em);
+
+-- Ações do painel de controle. Sem chave estrangeira: o registro sobrevive à exclusão da
+-- conta, e por isso guarda só o id, nunca o login da intranet
+create table if not exists acoes_admin (
+  id         bigserial primary key,
+  em         timestamptz not null default now(),
+  acao       text not null,
+  usuario_id bigint,
+  detalhe    text
+);
+create index if not exists acoes_admin_em on acoes_admin (em desc);

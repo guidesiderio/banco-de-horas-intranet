@@ -2,7 +2,7 @@ import pytest
 
 from banco import cifra, config
 from banco.coleta import ErroColeta, SenhaInvalida
-from banco.worker import executar_entrada, executar_lote, main, resumo_erro
+from banco.worker import executar_admin, executar_entrada, executar_lote, main, resumo_erro
 from tests.memoria import Memoria
 
 
@@ -230,6 +230,81 @@ def test_resumo_erro_limita_tamanho():
 def test_main_sem_chave_encerra_antes_de_coletar(monkeypatch):
     monkeypatch.delenv("CHAVE_CIFRA")
     assert main(["--todos"]) == 2
+
+
+def usuario_ativo(arm, nome="ana", senha="certa", historico=True):
+    u = arm.criar_usuario(nome, cifra.cifrar(senha))
+    arm.confirmar_senha(u.id, u.senha_cifrada)
+    if historico:
+        arm.marcar_historico_completo(u.id)
+    return arm.usuario(u.id)
+
+
+@pytest.mark.parametrize("modo", ["recentes", "historico"])
+def test_recoleta_do_admin_usa_a_senha_guardada_e_o_modo_pedido(modo):
+    arm = Memoria()
+    u = usuario_ativo(arm, historico=False)
+    c = arm.criar_coleta(u.id, "admin")
+    col = coletor_falso()
+    executar_admin(arm, c.id, modo, config.carregar(), coletor=col)
+    assert col.chamadas == [("ana", "certa", u.id, modo)]
+    c = arm.coleta(c.id)
+    assert (c.estado, c.progresso) == ("concluida", "mês 1 de 1")
+    # Só o histórico inteiro completa o histórico
+    assert arm.usuario(u.id).historico_completo is (modo == "historico")
+
+
+def test_recoleta_do_admin_com_senha_recusada_marca_senha_desatualizada():
+    arm = Memoria()
+    u = usuario_ativo(arm)
+    c = arm.criar_coleta(u.id, "admin")
+    executar_admin(arm, c.id, "recentes", config.carregar(), coletor=coletor_falso(erro=SenhaInvalida()))
+    assert arm.usuario(u.id).situacao == "senha_desatualizada"
+    c = arm.coleta(c.id)
+    assert (c.estado, c.erro) == ("erro", "a intranet recusou a senha guardada")
+
+
+def test_recoleta_do_admin_que_da_certo_reativa_senha_desatualizada():
+    arm = Memoria()
+    u = usuario_ativo(arm)
+    arm.definir_situacao(u.id, "senha_desatualizada")
+    c = arm.criar_coleta(u.id, "admin")
+    executar_admin(arm, c.id, "recentes", config.carregar(), coletor=coletor_falso())
+    assert arm.usuario(u.id).situacao == "ativo"
+
+
+def test_recoleta_do_admin_com_erro_esconde_a_senha():
+    arm = Memoria()
+    u = usuario_ativo(arm)
+    c = arm.criar_coleta(u.id, "admin")
+    executar_admin(arm, c.id, "recentes", config.carregar(),
+                   coletor=coletor_falso(erro=ErroColeta("mes", "falhou com certa")))
+    c = arm.coleta(c.id)
+    assert c.estado == "erro" and "certa" not in c.erro and "***" in c.erro
+    assert arm.usuario(u.id).situacao == "ativo"
+
+
+def test_recoleta_do_admin_de_usuario_apagado_encerra_com_erro():
+    arm = Memoria()
+    u = usuario_ativo(arm)
+    c = arm.criar_coleta(u.id, "admin")
+    arm.apagar_usuario(u.id)
+    col = coletor_falso()
+    executar_admin(arm, c.id, "recentes", config.carregar(), coletor=col)
+    assert col.chamadas == []
+    assert (arm.coleta(c.id).estado, arm.coleta(c.id).erro) == ("erro", "usuário não encontrado")
+
+
+def test_recoleta_do_admin_de_coleta_inexistente_nao_quebra():
+    executar_admin(Memoria(), "00000000-0000-0000-0000-000000000000", "recentes", config.carregar(),
+                   coletor=coletor_falso())
+
+
+@pytest.mark.parametrize("argv", [["--admin", "x"], ["--admin", "x", "--modo", "tudo"], ["--todos", "--modo", "recentes"]])
+def test_main_recusa_admin_sem_modo_valido(argv):
+    with pytest.raises(SystemExit) as e:
+        main(argv)
+    assert e.value.code == 2
 
 
 def test_cadastro_ponta_a_ponta_com_intranet_simulada(monkeypatch, tmp_path):

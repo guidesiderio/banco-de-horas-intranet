@@ -22,6 +22,7 @@ class Usuario:
     senha_pendente: bytes | None
     situacao: str
     historico_completo: bool = False
+    criado_em: datetime | None = None
 
 
 @dataclass
@@ -34,6 +35,28 @@ class Coleta:
     erro: str | None
     inicio: datetime
     fim: datetime | None
+
+
+@dataclass
+class ResumoUsuario:
+    id: int
+    usuario_intranet: str
+    situacao: str
+    historico_completo: bool
+    criado_em: datetime
+    meses: int
+    atualizado_em: datetime | None
+    ultima_coleta: Coleta | None
+    tentativas: int
+
+
+@dataclass
+class Acao:
+    id: int
+    em: datetime
+    acao: str
+    usuario_id: int | None
+    detalhe: str | None
 
 
 class UsuarioJaExiste(Exception):
@@ -68,6 +91,11 @@ class Armazenamento(RepositorioMeses, Protocol):
     def apagar_tentativas(self, usuario_intranet: str) -> None: ...
     def apagar_tentativas_antes(self, antes: datetime) -> None: ...
     def ultima_atualizacao(self, usuario_id: int) -> datetime | None: ...
+    def usuarios_resumo(self, desde_tentativas: datetime) -> list[ResumoUsuario]: ...
+    def coletas_recentes(self, tipo: str | None = None, usuario_id: int | None = None,
+                         limite: int = 50) -> list[Coleta]: ...
+    def registrar_acao(self, acao: str, usuario_id: int | None = None, detalhe: str | None = None) -> None: ...
+    def acoes(self, limite: int = 100) -> list[Acao]: ...
 
 
 class ArquivosMeses:

@@ -394,3 +394,59 @@ def test_pagina_inicial_tem_previa_do_link_e_icone(ctx):
     assert 'href="data:,"' not in html
     for caminho in ("/cartao.png", "/icone.svg", "/icone-180.png"):
         assert cliente.get(caminho).status_code == 200, caminho
+
+
+def test_conta_bloqueada_nao_entra_nem_gasta_tentativa(ctx):
+    cliente, arm, disp = ctx
+    u = ativo(arm)
+    arm.definir_situacao(u.id, "bloqueado")
+    for senha in ("certa", "outra"):
+        r = entrar(cliente, "ana", senha)
+        assert r.status_code == 403 and r.json() == {"erro": web.BLOQUEADA}
+        assert "sessao" not in r.cookies
+    assert arm.tentativas == [] and disp.chamadas == []
+
+
+def test_conta_bloqueada_perde_o_acesso_aos_dados(ctx):
+    cliente, arm, disp = ctx
+    u = ativo(arm)
+    entrar(cliente)
+    arm.definir_situacao(u.id, "bloqueado")
+    r = cliente.get("/api/dados")
+    assert r.status_code == 403 and r.json() == {"erro": web.BLOQUEADA}
+    assert 'sessao=""' in r.headers["set-cookie"]
+
+
+def test_conta_bloqueada_fica_fora_do_lote(ctx):
+    cliente, arm, disp = ctx
+    u = ativo(arm)
+    arm.definir_situacao(u.id, "bloqueado")
+    assert cliente.get("/api/cron", headers={"Authorization": "Bearer cron-teste"}).json()["usuarios"] == 0
+
+
+def test_disparar_lote_direto(ctx):
+    cliente, arm, disp = ctx
+    assert web.disparar_lote(arm, disp) == {"ok": True, "usuarios": 0, "partes": 0}
+    ativo(arm)
+    assert web.disparar_lote(arm, disp) == {"ok": True, "usuarios": 1, "partes": 1}
+    disp.falhar = True
+    assert web.disparar_lote(arm, disp) == {
+        "ok": False, "erro": "o coletor não iniciou em 1 de 1 partes (parte 1: RuntimeError)"}
+
+
+def test_avisar_por_email(ctx, monkeypatch):
+    enviados = []
+    monkeypatch.setattr(web.alerta, "enviar", lambda p, chave, destino: enviados.append(p) or "id")
+    assert web.avisar_por_email([]) == "não precisou"
+    assert web.avisar_por_email(["x"]) == "sem configuração"
+    monkeypatch.setenv("RESEND_API_KEY", "re_teste")
+    monkeypatch.setenv("ALERTA_EMAIL", "eu@exemplo.com")
+    assert web.avisar_por_email(["x"]) == "enviado" and enviados == [["x"]]
+
+
+def test_encerrar_abandonadas_conta_as_encerradas(ctx):
+    cliente, arm, disp = ctx
+    r = entrar(cliente, "nova", "x")
+    arm.coletas[r.json()["coleta_id"]].inicio -= timedelta(minutes=20)
+    assert web.encerrar_abandonadas(arm) == 1
+    assert web.encerrar_abandonadas(arm) == 0

@@ -1,0 +1,542 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Controle do banco de horas</title>
+<meta name="theme-color" content="#f3eedf">
+<link rel="icon" href="icone.svg" type="image/svg+xml">
+<style>
+@font-face { font-family: "JetBrains Mono"; src: url(vendor/fonts/jetbrains-mono.woff2) format("woff2"); font-weight: 100 800; font-display: swap; }
+
+:root {
+  color-scheme: light;
+  --papel: #f3eedf;
+  --grade: #e6dfcb;
+  --tinta: #23211c;
+  --tinta-2: #5c574b;
+  --mostarda: #f2c230;
+  --mostarda-clara: #f7e2a2;
+  --hachura: #b8b09e;
+  --negativo: #b23a2a;
+  --ok: #b9c94a;
+  --mono: "JetBrains Mono", Consolas, monospace;
+  --borda: 2px solid var(--tinta);
+  --sombra: 4px 4px 0 var(--tinta);
+}
+* { box-sizing: border-box; }
+/* Classes com display (flex, grid) venceriam o atributo hidden */
+[hidden] { display: none !important; }
+html, body { background: #e9e3d1; }
+body { margin: 0; color: var(--tinta); font: 400 14px/1.5 var(--mono); -webkit-font-smoothing: antialiased; }
+button, input, select { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--mostarda); outline-offset: 2px; box-shadow: 0 0 0 5px var(--tinta); }
+
+.folha {
+  position: relative; max-width: 1280px; margin: 0 auto; padding: 34px 44px 40px; min-height: 100vh;
+  background-color: var(--papel);
+  background-image: linear-gradient(var(--grade) 1px, transparent 1px), linear-gradient(90deg, var(--grade) 1px, transparent 1px);
+  background-size: 24px 24px; background-position: -1px -1px;
+}
+.carimbo { position: absolute; top: 12px; font: 500 11px/1 var(--mono); letter-spacing: .04em; color: var(--tinta-2); text-transform: uppercase; }
+.carimbo.ne { left: 44px; } .carimbo.nd { right: 44px; }
+.moldura { position: absolute; inset: 28px 30px 32px; border: 1px solid var(--tinta); pointer-events: none; }
+.moldura::before, .moldura::after { content: ""; position: absolute; width: 14px; height: 14px; border: 0 solid var(--tinta); }
+.moldura::before { top: -6px; left: -6px; border-top-width: 3px; border-left-width: 3px; }
+.moldura::after { bottom: -6px; right: -6px; border-bottom-width: 3px; border-right-width: 3px; }
+.conteudo { position: relative; padding: 26px 18px 10px; }
+
+.topo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 34px; }
+.marca { display: flex; align-items: center; gap: 12px; }
+.marca .logo { width: 38px; height: 38px; background: var(--mostarda); border: var(--borda); box-shadow: 3px 3px 0 var(--tinta); display: grid; place-items: center; }
+.marca strong { font-size: 17px; }
+.marca small { display: block; color: var(--tinta-2); font-size: 12px; }
+
+.botao { background: var(--mostarda); border: var(--borda); box-shadow: var(--sombra); padding: 8px 14px; font-weight: 700; cursor: pointer; }
+.botao:hover { background: #f5cd4f; }
+.botao:active { transform: translate(3px, 3px); box-shadow: 1px 1px 0 var(--tinta); }
+.botao:disabled { cursor: not-allowed; background: var(--mostarda-clara); color: var(--tinta-2); }
+.botao.secundario { background: var(--papel); }
+.botao.secundario:hover { background: var(--mostarda-clara); }
+.botao.perigo { background: var(--negativo); color: var(--papel); }
+.botao[data-armado] { background: var(--tinta); color: var(--mostarda); }
+
+.secao { margin-top: 48px; }
+.secao:first-child { margin-top: 0; }
+.titulo-secao { display: inline-flex; align-items: center; gap: 12px; margin: 0 0 22px; padding-bottom: 8px; border-bottom: var(--borda); font-size: 20px; font-weight: 800; text-transform: uppercase; letter-spacing: .02em; }
+.selo { background: var(--mostarda); border: 1.5px solid var(--tinta); font-size: 13px; font-weight: 700; padding: 2px 7px; }
+.painel { position: relative; background: var(--papel); border: var(--borda); box-shadow: var(--sombra); padding: 34px 18px 16px; min-width: 0; }
+.painel + .painel { margin-top: 24px; }
+.aba { position: absolute; top: -2px; left: -2px; background: var(--papel); border: var(--borda); padding: 3px 10px; font-size: 13px; }
+.aba b { text-transform: uppercase; margin-right: 6px; }
+
+.aviso { margin: 0 0 24px; padding: 10px 14px; border: var(--borda); background: var(--negativo); color: var(--papel); font-weight: 700; }
+.entrada { max-width: 420px; display: grid; gap: 14px; }
+.entrada label, .excluir label, .filtros label { display: grid; gap: 4px; font-size: 12px; color: var(--tinta-2); }
+input, select { border: var(--borda); background: #fffdf6; padding: 8px 10px; min-width: 0; }
+.erro { margin: 0; min-height: 1.5em; color: var(--negativo); font-weight: 700; }
+
+.grade-situacao { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 24px; }
+.grade-situacao .painel + .painel { margin-top: 0; }
+.linha-status { display: flex; justify-content: space-between; gap: 10px; border: 1.5px solid var(--tinta); padding: 6px 10px; }
+.linha-status + .linha-status { margin-top: 8px; }
+.lista { margin: 10px 0 0; padding-left: 18px; }
+
+.rolagem { overflow-x: auto; }
+.tabela { width: 100%; border-collapse: collapse; font-size: 13px; }
+.tabela th { text-align: left; font-size: 11px; text-transform: uppercase; color: var(--tinta-2); border-bottom: var(--borda); padding: 6px 8px; }
+.tabela td { border-bottom: 1px solid var(--hachura); padding: 6px 8px; vertical-align: top; overflow-wrap: anywhere; }
+.tabela tr.clicavel { cursor: pointer; }
+.tabela tr.clicavel:hover td { background: var(--mostarda-clara); }
+.tabela tr.selecionada td { background: var(--mostarda); }
+
+.botoes { display: flex; flex-wrap: wrap; gap: 12px; }
+.excluir { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin-top: 16px; }
+.filtros { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 14px; }
+.saida { margin: 16px 0 0; padding: 10px; min-height: 2.5em; border: 1.5px dashed var(--tinta); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
+
+@media (max-width: 860px) {
+  .grade-situacao { grid-template-columns: minmax(0, 1fr); }
+  .grade-situacao .painel + .painel { margin-top: 24px; }
+}
+@media (max-width: 640px) {
+  .folha { padding: 34px 16px 32px; }
+  .moldura { inset: 26px 8px 20px; }
+  .carimbo.ne { left: 16px; } .carimbo.nd { display: none; }
+  .conteudo { padding: 20px 6px 6px; }
+  .tabela thead { display: none; }
+  .tabela, .tabela tbody, .tabela tr, .tabela td { display: block; width: 100%; }
+  .tabela tr { border: 1.5px solid var(--tinta); margin-bottom: 10px; background: var(--papel); }
+  .tabela td { display: grid; grid-template-columns: 9.5em minmax(0, 1fr); gap: 8px; border-bottom: 1px dashed var(--hachura); }
+  .tabela td::before { content: attr(data-rotulo); font-size: 11px; text-transform: uppercase; color: var(--tinta-2); }
+}
+</style>
+</head>
+<body>
+<div class="folha">
+  <div class="moldura" aria-hidden="true"></div>
+  <span class="carimbo ne">Projeto: banco-de-horas-real</span>
+  <span class="carimbo nd">Folha: controle do administrador</span>
+
+  <div class="conteudo">
+    <header class="topo">
+      <div class="marca">
+        <div class="logo" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="#23211c" stroke-width="2"><circle cx="10" cy="10" r="8"/><path d="M10 5v5l3.5 2"/></svg>
+        </div>
+        <div><strong>Controle</strong><small>banco de horas real</small></div>
+      </div>
+      <button id="sair" class="botao secundario" type="button" hidden>Sair</button>
+    </header>
+
+    <p id="aviso" class="aviso" role="alert" hidden></p>
+
+    <section id="telaEntrada" hidden>
+      <form id="formEntrada" class="painel entrada">
+        <span class="aba"><b>Acesso</b><span>administrador</span></span>
+        <label>Senha do administrador
+          <input name="senha" type="password" autocomplete="current-password" required>
+        </label>
+        <button class="botao" type="submit">Entrar</button>
+        <p id="erroEntrada" class="erro" role="alert"></p>
+      </form>
+    </section>
+
+    <main id="painel" hidden>
+      <section class="secao" aria-labelledby="t1">
+        <h2 class="titulo-secao" id="t1"><span class="selo">01</span>Situação</h2>
+        <div class="grade-situacao">
+          <div class="painel"><span class="aba"><b>Usuários</b><span>por situação</span></span><div id="situacao"></div></div>
+          <div class="painel"><span class="aba"><b>Lote</b><span>último disparo e problemas</span></span>
+            <div id="ultimoLote"></div>
+            <ul id="problemas" class="lista"></ul>
+          </div>
+        </div>
+      </section>
+
+      <section class="secao" aria-labelledby="t2">
+        <h2 class="titulo-secao" id="t2"><span class="selo">02</span>Usuários</h2>
+        <div class="painel"><span class="aba"><b>Contas</b><span id="nUsuarios"></span></span>
+          <div class="rolagem">
+            <table class="tabela" id="tabelaUsuarios">
+              <thead><tr><th>Id</th><th>Login</th><th>Situação</th><th>Histórico</th><th>Meses</th><th>Atualizado</th><th>Última coleta</th><th>Tentativas</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+        <div id="acoesUsuario" class="painel" hidden>
+          <span class="aba"><b>Usuário</b><span id="acoesTitulo"></span></span>
+          <div class="botoes">
+            <button class="botao secundario" type="button" data-acao="ver">Ver painel</button>
+            <button class="botao" type="button" data-acao="recentes">Recoletar recentes</button>
+            <button class="botao" type="button" data-acao="historico">Recoletar histórico</button>
+            <button class="botao" type="button" data-acao="bloquear" data-confirmar="Confirmar bloqueio">Bloquear</button>
+            <button class="botao" type="button" data-acao="reativar">Reativar</button>
+            <button class="botao" type="button" data-acao="zerar" data-confirmar="Confirmar zerar tentativas">Zerar tentativas</button>
+            <button class="botao perigo" type="button" data-acao="excluir">Excluir</button>
+          </div>
+          <form id="formExcluir" class="excluir" hidden>
+            <label>Digite o login para excluir a conta e os meses
+              <input name="login" autocomplete="off" spellcheck="false">
+            </label>
+            <button class="botao perigo" type="submit" disabled>Excluir conta e dados</button>
+          </form>
+          <pre id="saidaUsuario" class="saida" aria-live="polite"></pre>
+        </div>
+      </section>
+
+      <section class="secao" aria-labelledby="t3">
+        <h2 class="titulo-secao" id="t3"><span class="selo">03</span>Comandos</h2>
+        <div class="painel" id="comandos"><span class="aba"><b>Operação</b><span>lote e alerta</span></span>
+          <div class="botoes">
+            <button class="botao" type="button" data-comando="lote" data-confirmar="Confirmar disparo do lote">Disparar lote</button>
+            <button class="botao secundario" type="button" data-comando="conferir">Conferir lote</button>
+            <button class="botao secundario" type="button" data-comando="conferir-email">Conferir e mandar e-mail</button>
+            <button class="botao secundario" type="button" data-comando="email-teste">E-mail de teste</button>
+            <button class="botao" type="button" data-comando="encerrar" data-confirmar="Confirmar encerramento">Encerrar entradas abandonadas</button>
+          </div>
+          <pre id="saidaComandos" class="saida" aria-live="polite"></pre>
+        </div>
+      </section>
+
+      <section class="secao" aria-labelledby="t4">
+        <h2 class="titulo-secao" id="t4"><span class="selo">04</span>Coletas</h2>
+        <div class="painel"><span class="aba"><b>Coletas</b><span>as 50 mais recentes</span></span>
+          <div class="filtros">
+            <label>Tipo
+              <select id="filtroTipo">
+                <option value="">todos</option><option>entrada</option><option>cron</option><option>admin</option>
+              </select>
+            </label>
+            <label>Id do usuário
+              <input id="filtroUsuario" type="number" min="1" inputmode="numeric">
+            </label>
+          </div>
+          <div class="rolagem">
+            <table class="tabela" id="tabelaColetas">
+              <thead><tr><th>Início</th><th>Tipo</th><th>Usuário</th><th>Estado</th><th>Progresso</th><th>Erro</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section class="secao" aria-labelledby="t5">
+        <h2 class="titulo-secao" id="t5"><span class="selo">05</span>Registro</h2>
+        <div class="painel"><span class="aba"><b>Ações</b><span>as 100 mais recentes</span></span>
+          <div class="rolagem">
+            <table class="tabela" id="tabelaAcoes">
+              <thead><tr><th>Quando</th><th>Ação</th><th>Usuário</th><th>Detalhe</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<script>
+// Todo dado da API entra na página por textContent: logins vêm de quem se cadastra
+const $ = id => document.getElementById(id);
+const espera = ms => new Promise(ok => setTimeout(ok, ms));
+const FINAIS = ["concluida", "erro", "senha_invalida"];
+let selecionado = null;
+
+class SemSessao extends Error {}
+
+async function api(caminho, { metodo = "GET", corpo } = {}) {
+  const init = { method: metodo, headers: {} };
+  if (corpo !== undefined) {
+    init.headers["Content-Type"] = "application/json";
+    init.body = JSON.stringify(corpo);
+  }
+  const r = await fetch("/api/admin" + caminho, init);
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 401 && caminho !== "/entrar") throw new SemSessao();
+  if (!r.ok) throw new Error(j.erro || `resposta ${r.status}`);
+  return j;
+}
+
+function falha(err, el) {
+  if (err instanceof SemSessao) mostrarEntrada("Sessão encerrada. Entre de novo.");
+  else el.textContent = "Erro: " + err.message;
+}
+
+const quando = s => s ? new Date(s).toLocaleString("pt-BR", {
+  timeZone: "America/Fortaleza", day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit",
+}) : "--";
+
+function elemento(tag, texto) {
+  const el = document.createElement(tag);
+  el.textContent = texto;
+  return el;
+}
+
+function linha(tbody, rotulos, valores) {
+  const tr = document.createElement("tr");
+  valores.forEach((v, i) => {
+    const td = elemento("td", v === null || v === undefined || v === "" ? "--" : String(v));
+    td.dataset.rotulo = rotulos[i];
+    tr.append(td);
+  });
+  tbody.append(tr);
+  return tr;
+}
+
+function aviso(msg) {
+  $("aviso").textContent = msg;
+  $("aviso").hidden = !msg;
+}
+
+function mostrarEntrada(msg) {
+  $("painel").hidden = true;
+  $("sair").hidden = true;
+  $("telaEntrada").hidden = false;
+  $("erroEntrada").textContent = msg || "";
+  $("formEntrada").senha.focus();
+}
+
+function mostrarPainel() {
+  $("telaEntrada").hidden = true;
+  $("painel").hidden = false;
+  $("sair").hidden = false;
+}
+
+function urlColetas() {
+  const p = new URLSearchParams({ limite: "50" });
+  if ($("filtroTipo").value) p.set("tipo", $("filtroTipo").value);
+  const u = $("filtroUsuario").value.trim();
+  if (u) p.set("usuario_id", u);
+  return "/coletas?" + p;
+}
+
+async function carregarTudo() {
+  const [resumo, usuarios, coletas, acoes] = await Promise.all([
+    api("/resumo"), api("/usuarios"), api(urlColetas()), api("/acoes"),
+  ]);
+  mostrarPainel();
+  aviso("");
+  renderResumo(resumo);
+  renderUsuarios(usuarios);
+  renderColetas(coletas);
+  renderAcoes(acoes);
+}
+
+const ORDEM_SITUACOES = ["ativo", "senha_desatualizada", "validando", "bloqueado"];
+
+function renderResumo(r) {
+  const extras = Object.keys(r.por_situacao).filter(k => !ORDEM_SITUACOES.includes(k));
+  $("situacao").replaceChildren(...[...ORDEM_SITUACOES, ...extras].map(k => {
+    const d = document.createElement("div");
+    d.className = "linha-status";
+    d.append(elemento("span", k), elemento("b", String(r.por_situacao[k] || 0)));
+    return d;
+  }));
+  const l = r.ultimo_lote;
+  $("ultimoLote").textContent = l
+    ? `Último lote em ${quando(l.inicio)}: ${l.estado}${l.progresso ? ", " + l.progresso : ""}${l.erro ? ", " + l.erro : ""}`
+    : "Nenhum lote nos últimos 7 dias.";
+  const itens = r.problemas.length ? r.problemas : ["Nenhum problema no lote das últimas 20 horas."];
+  $("problemas").replaceChildren(...itens.map(t => elemento("li", t)));
+}
+
+const ROTULOS_USUARIOS = ["Id", "Login", "Situação", "Histórico", "Meses", "Atualizado", "Última coleta", "Tentativas"];
+
+function ultimaColeta(c) {
+  return c ? `${c.tipo} ${quando(c.inicio)}: ${c.estado}${c.erro ? " (" + c.erro + ")" : ""}` : "";
+}
+
+function renderUsuarios(lista) {
+  $("nUsuarios").textContent = `${lista.length} cadastrados`;
+  const tb = $("tabelaUsuarios").tBodies[0];
+  tb.replaceChildren();
+  for (const u of lista) {
+    const tr = linha(tb, ROTULOS_USUARIOS, [
+      u.id, u.usuario_intranet, u.situacao, u.historico_completo ? "completo" : "incompleto",
+      u.meses, quando(u.atualizado_em), ultimaColeta(u.ultima_coleta), u.tentativas,
+    ]);
+    tr.className = "clicavel";
+    tr.tabIndex = 0;
+    tr.addEventListener("click", () => selecionar(u));
+    tr.addEventListener("keydown", e => { if (e.key === "Enter") selecionar(u); });
+    if (selecionado && selecionado.id === u.id) tr.classList.add("selecionada");
+  }
+  if (selecionado) {
+    const atual = lista.find(x => x.id === selecionado.id);
+    if (atual) selecionar(atual, false); else fecharAcoes();
+  }
+}
+
+function selecionar(u, limpar = true) {
+  selecionado = u;
+  for (const tr of $("tabelaUsuarios").tBodies[0].rows) {
+    tr.classList.toggle("selecionada", tr.cells[0].textContent === String(u.id));
+  }
+  $("acoesUsuario").hidden = false;
+  $("acoesTitulo").textContent = `#${u.id} ${u.usuario_intranet} (${u.situacao})`;
+  const bloqueado = u.situacao === "bloqueado";
+  const painel = $("acoesUsuario");
+  painel.querySelector("[data-acao=bloquear]").hidden = bloqueado;
+  painel.querySelector("[data-acao=reativar]").hidden = !bloqueado;
+  for (const m of ["recentes", "historico"]) {
+    painel.querySelector(`[data-acao=${m}]`).disabled = bloqueado || u.situacao === "validando";
+  }
+  if (limpar) {
+    $("formExcluir").hidden = true;
+    $("formExcluir").login.value = "";
+    $("formExcluir").querySelector("button").disabled = true;
+    $("saidaUsuario").textContent = "";
+    if (matchMedia("(max-width: 640px)").matches) painel.scrollIntoView({ block: "start" });
+  }
+}
+
+function fecharAcoes() {
+  selecionado = null;
+  $("acoesUsuario").hidden = true;
+}
+
+const ROTULOS_COLETAS = ["Início", "Tipo", "Usuário", "Estado", "Progresso", "Erro"];
+
+function renderColetas(lista) {
+  const tb = $("tabelaColetas").tBodies[0];
+  tb.replaceChildren();
+  for (const c of lista) linha(tb, ROTULOS_COLETAS, [quando(c.inicio), c.tipo, c.usuario_id, c.estado, c.progresso, c.erro]);
+}
+
+const ROTULOS_ACOES = ["Quando", "Ação", "Usuário", "Detalhe"];
+
+function renderAcoes(lista) {
+  const tb = $("tabelaAcoes").tBodies[0];
+  tb.replaceChildren();
+  for (const a of lista) linha(tb, ROTULOS_ACOES, [quando(a.em), a.acao, a.usuario_id, a.detalhe]);
+}
+
+// Ações que mudam algo pedem um segundo clique no mesmo botão, que desarma em 5 s
+function precisaConfirmar(b) {
+  if (!b.dataset.confirmar) return false;
+  if (b.dataset.armado) {
+    delete b.dataset.armado;
+    clearTimeout(b.desarmar);
+    b.textContent = b.dataset.rotulo;
+    return false;
+  }
+  b.dataset.rotulo = b.textContent;
+  b.dataset.armado = "1";
+  b.textContent = b.dataset.confirmar;
+  b.desarmar = setTimeout(() => { delete b.dataset.armado; b.textContent = b.dataset.rotulo; }, 5000);
+  return true;
+}
+
+async function acompanhar(id, saida) {
+  for (;;) {
+    const c = await api(`/coletas/${encodeURIComponent(id)}`);
+    saida.textContent = `Recoleta: ${c.estado}${c.progresso ? ", " + c.progresso : ""}${c.erro ? ", " + c.erro : ""}`;
+    if (FINAIS.includes(c.estado)) return;
+    await espera(3000);
+  }
+}
+
+$("acoesUsuario").addEventListener("click", async e => {
+  const b = e.target.closest("button[data-acao]");
+  if (!b || !selecionado || precisaConfirmar(b)) return;
+  const u = selecionado, saida = $("saidaUsuario");
+  const base = `/usuarios/${u.id}`;
+  try {
+    switch (b.dataset.acao) {
+      case "ver":
+        open(`/?ver=${u.id}`, "_blank");
+        return;
+      case "excluir":
+        $("formExcluir").hidden = false;
+        $("formExcluir").login.focus();
+        return;
+      case "recentes":
+      case "historico": {
+        saida.textContent = "Iniciando a recoleta...";
+        const { coleta_id } = await api(base + "/recoletar", { metodo: "POST", corpo: { modo: b.dataset.acao } });
+        await carregarTudo();
+        await acompanhar(coleta_id, saida);
+        break;
+      }
+      case "bloquear":
+        await api(base + "/bloquear", { metodo: "POST" });
+        saida.textContent = "Conta bloqueada.";
+        break;
+      case "reativar":
+        await api(base + "/reativar", { metodo: "POST" });
+        saida.textContent = "Conta reativada.";
+        break;
+      case "zerar":
+        await api(base + "/zerar-tentativas", { metodo: "POST" });
+        saida.textContent = "Tentativas zeradas.";
+        break;
+    }
+    await carregarTudo();
+  } catch (err) { falha(err, saida); }
+});
+
+$("formExcluir").login.addEventListener("input", e => {
+  $("formExcluir").querySelector("button").disabled = !selecionado || e.target.value.trim() !== selecionado.usuario_intranet;
+});
+
+$("formExcluir").addEventListener("submit", async e => {
+  e.preventDefault();
+  const u = selecionado;
+  if (!u) return;
+  try {
+    await api(`/usuarios/${u.id}`, { metodo: "DELETE", corpo: { confirmar: e.currentTarget.login.value } });
+    fecharAcoes();
+    await carregarTudo();
+  } catch (err) { falha(err, $("saidaUsuario")); }
+});
+
+const COMANDOS = {
+  lote: () => api("/lote", { metodo: "POST" }),
+  conferir: () => api("/conferir-lote", { metodo: "POST", corpo: { enviar_email: false } }),
+  "conferir-email": () => api("/conferir-lote", { metodo: "POST", corpo: { enviar_email: true } }),
+  "email-teste": () => api("/email-teste", { metodo: "POST" }),
+  encerrar: () => api("/encerrar-abandonadas", { metodo: "POST" }),
+};
+
+$("comandos").addEventListener("click", async e => {
+  const b = e.target.closest("button[data-comando]");
+  if (!b || precisaConfirmar(b)) return;
+  const saida = $("saidaComandos");
+  b.disabled = true;
+  saida.textContent = "Rodando...";
+  try {
+    saida.textContent = JSON.stringify(await COMANDOS[b.dataset.comando](), null, 2);
+    await carregarTudo();
+  } catch (err) { falha(err, saida); }
+  finally { b.disabled = false; }
+});
+
+const recarregarColetas = () => api(urlColetas()).then(renderColetas).catch(err => falha(err, $("saidaComandos")));
+$("filtroTipo").addEventListener("change", recarregarColetas);
+$("filtroUsuario").addEventListener("change", recarregarColetas);
+
+$("formEntrada").addEventListener("submit", async e => {
+  e.preventDefault();
+  const f = e.currentTarget, b = f.querySelector("button");
+  b.disabled = true;
+  $("erroEntrada").textContent = "";
+  try {
+    await api("/entrar", { metodo: "POST", corpo: { senha: f.senha.value } });
+    f.senha.value = "";
+    await carregarTudo();
+  } catch (err) { $("erroEntrada").textContent = err.message; }
+  finally { b.disabled = false; }
+});
+
+$("sair").addEventListener("click", async () => {
+  await api("/sair", { metodo: "POST" }).catch(() => {});
+  fecharAcoes();
+  mostrarEntrada();
+});
+
+carregarTudo().catch(err => err instanceof SemSessao ? mostrarEntrada() : aviso("Não consegui ler os dados: " + err.message));
+</script>
+</body>
+</html>
