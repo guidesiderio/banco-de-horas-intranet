@@ -429,9 +429,11 @@ function precisaConfirmar(b) {
   return true;
 }
 
-async function acompanhar(id, saida) {
+// Para quando outro usuário é selecionado: a saída passa a ser dele
+async function acompanhar(id, saida, dono) {
   for (;;) {
     const c = await api(`/coletas/${encodeURIComponent(id)}`);
+    if (!selecionado || selecionado.id !== dono) return;
     saida.textContent = `Recoleta: ${c.estado}${c.progresso ? ", " + c.progresso : ""}${c.erro ? ", " + c.erro : ""}`;
     if (FINAIS.includes(c.estado)) return;
     await espera(3000);
@@ -457,7 +459,7 @@ $("acoesUsuario").addEventListener("click", async e => {
         saida.textContent = "Iniciando a recoleta...";
         const { coleta_id } = await api(base + "/recoletar", { metodo: "POST", corpo: { modo: b.dataset.acao } });
         await carregarTudo();
-        await acompanhar(coleta_id, saida);
+        await acompanhar(coleta_id, saida, u.id);
         break;
       }
       case "bloquear":

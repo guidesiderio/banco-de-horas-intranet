@@ -134,6 +134,23 @@ def test_recoletar_acompanha_ate_o_fim(site, pagina):
     expect(pagina.locator("#saidaUsuario")).to_contain_text("concluida", timeout=8000)
 
 
+def test_acompanhamento_nao_escreve_na_saida_de_outro_usuario(site, pagina):
+    base, arm, disp = site
+    ativo(arm, "ana")
+    ativo(arm, "bia")
+    entrar(pagina, base)
+    linha_de(pagina, "ana").click()
+    pagina.locator("#acoesUsuario [data-acao=recentes]").click()
+    expect(pagina.locator("#saidaUsuario")).to_contain_text("pendente")
+    linha_de(pagina, "bia").click()
+    expect(pagina.locator("#acoesTitulo")).to_contain_text("bia")
+    [(args, _)] = disp.chamadas
+    arm.atualizar_coleta(args[1], "concluida")
+    # Mais que os 3 s entre consultas do acompanhamento
+    pagina.wait_for_timeout(4000)
+    expect(pagina.locator("#saidaUsuario")).to_have_text("")
+
+
 def test_excluir_so_com_o_login_digitado(site, pagina):
     base, arm, disp = site
     u = ativo(arm)

@@ -102,6 +102,10 @@ def executar_admin(arm: Armazenamento, coleta_id: str, modo: str, cfg: config.Co
         if c:
             arm.atualizar_coleta(coleta_id, "erro", erro="usuário não encontrado")
         return
+    # Bloqueada entre o disparo e o início da Sandbox: a conta não deve mais ser coletada
+    if u.situacao == "bloqueado":
+        arm.atualizar_coleta(coleta_id, "erro", erro="conta bloqueada")
+        return
     arm.atualizar_coleta(coleta_id, "coletando")
     senha = None
 
