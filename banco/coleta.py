@@ -17,6 +17,7 @@ CAMPO_TEXTO = ("input:visible:not([type=password]):not([type=hidden]):not([type=
 
 ESPERA_LOGIN_MS = 20000
 ESPERA_AJAX_MS = 10000
+ESPERA_MENU_MS = 10000
 ESPERA_MES_MS = 15000
 ESPERA_POS_RESPOSTA_MS = 2000
 URL_BUSCA = "DynMostraRegistroFrequencia-submit"  # POST que o botão "Buscar" faz
@@ -27,6 +28,13 @@ class ErroColeta(Exception):
     def __init__(self, etapa: str, mensagem: str):
         super().__init__(f"{etapa}: {mensagem}")
         self.etapa, self.mensagem = etapa, mensagem
+
+
+class PeriodoIndisponivel(ErroColeta):
+    """O ano ou o mês pedido não aparece nos <select> da tela de frequência."""
+
+    def __init__(self, mensagem: str):
+        super().__init__("periodo", mensagem)
 
 
 class SenhaInvalida(ErroColeta):
@@ -81,9 +89,19 @@ def _abrir_frequencia(page, cfg: config.Config) -> None:
         page.goto(cfg.frequencia_url, wait_until="networkidle")
         return
     link = page.get_by_role("link", name=re.compile(r"frequ[eê]ncia", re.I)).first
-    if link.count() == 0:
-        raise ErroColeta("frequencia", "não achei o link de Frequência; defina INTRANET_FREQUENCIA_URL."
-                         + _depurar(page, "menu"))
+    # O menu às vezes não está na página logo depois do login (lote de 27/10, 28/10, 17/11 e
+    # 18/11/2026): espera o link e, se não vier, recarrega a página inicial uma vez
+    for tentativa in range(2):
+        try:
+            link.wait_for(state="attached", timeout=ESPERA_MENU_MS)
+            break
+        except Exception:  # noqa: BLE001
+            if tentativa == 0:
+                page.goto(cfg.login_url, wait_until="networkidle")
+    else:
+        titulo = page.title() or "sem título"
+        raise ErroColeta("frequencia", f"não achei o link de Frequência na página '{titulo}'; "
+                         "defina INTRANET_FREQUENCIA_URL." + _depurar(page, "menu"))
     link.click()
     page.wait_for_load_state("networkidle")
 
@@ -142,7 +160,7 @@ def _selecionar_periodo(page, ano: int, mes: int) -> None:
     sel_ano, sel_mes = _selects(page)
     valor_ano = next((v for v, t in _opcoes(sel_ano) if t.strip() == str(ano)), None)
     if valor_ano is None:
-        raise ErroColeta("periodo", f"o ano {ano} não aparece na lista." + _depurar(page, "periodo"))
+        raise PeriodoIndisponivel(f"o ano {ano} não aparece na lista." + _depurar(page, "periodo"))
     _trocar_ano(page, sel_ano, valor_ano)
     valor_mes = None
     for tentativa in range(40):
@@ -153,7 +171,7 @@ def _selecionar_periodo(page, ano: int, mes: int) -> None:
             sel_ano.select_option(value=valor_ano)
         page.wait_for_timeout(250)
     if valor_mes is None:
-        raise ErroColeta("periodo", f"o mês {mes}/{ano} não aparece na lista." + _depurar(page, "periodo"))
+        raise PeriodoIndisponivel(f"o mês {mes}/{ano} não aparece na lista." + _depurar(page, "periodo"))
     sel_mes.select_option(value=valor_mes)
     botao = page.locator(
         "button:has-text('Buscar'), input[type=submit][value*='Buscar' i], "
@@ -217,11 +235,18 @@ def coletar_intranet(usuario: str, senha: str, repo: RepositorioMeses, usuario_i
                 ao_logar()
             _abrir_frequencia(page, cfg)
             pendentes = _escolher_meses(page, repo, usuario_id, modo, cfg)
+            hoje = tempo.hoje()
             for i, (ano, mes) in enumerate(pendentes, 1):
                 if ao_progredir:
                     ao_progredir(i, len(pendentes), ano, mes)
                 try:
                     _selecionar_periodo(page, ano, mes)
+                except PeriodoIndisponivel:
+                    # No dia 1, de madrugada, a intranet ainda não oferece o mês que começou
+                    # (lote de 01/11/2026); o mês entra na lista no decorrer do dia
+                    if (ano, mes) == (hoje.year, hoje.month):
+                        continue
+                    raise
                 except ErroColeta as e:
                     # A intranet oferece o ano inteiro, inclusive os meses antes do estágio,
                     # que não têm "Registro Mensal". Só esses, do começo da lista, são pulados.

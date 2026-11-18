@@ -67,6 +67,46 @@ def test_recentes_coleta_mes_atual_e_anterior(intranet):
     assert coletar_intranet("fulano", "segredo", Memoria(), 1, "recentes", intranet) == [(2026, 8), (2026, 9)]
 
 
+def test_mes_atual_fora_da_lista_e_pulado_no_dia_1(intranet, monkeypatch):
+    # Lote de 01/11/2026, 03h44: a intranet ainda não oferecia novembro
+    from banco import tempo
+    from banco.coleta import coletar_intranet
+    monkeypatch.setattr(tempo, "agora", lambda: datetime(2026, 10, 1, 3, 44, tzinfo=tempo.FUSO))
+    assert coletar_intranet("fulano", "segredo", Memoria(), 1, "recentes", intranet) == [(2026, 9)]
+
+
+def test_mes_passado_fora_da_lista_continua_erro(intranet, monkeypatch):
+    from banco import tempo
+    from banco.coleta import PeriodoIndisponivel, coletar_intranet
+    from tests import intranet_simulada
+    monkeypatch.setitem(intranet_simulada.MESES_POR_ANO, "2026", [("9", "Setembro")])
+    with pytest.raises(PeriodoIndisponivel) as e:
+        coletar_intranet("fulano", "segredo", Memoria(), 1, "recentes", intranet)
+    assert "8/2026" in str(e.value)
+
+
+def test_menu_que_demora_a_aparecer(intranet, monkeypatch):
+    from banco import config
+    from banco.coleta import coletar_intranet
+    from tests import intranet_simulada
+    monkeypatch.delenv("INTRANET_FREQUENCIA_URL")
+    monkeypatch.setattr(intranet_simulada, "ATRASO_MENU", 1.0)
+    cfg = config.carregar()
+    assert coletar_intranet("fulano", "segredo", Memoria(), 1, "recentes", cfg) == [(2026, 8), (2026, 9)]
+
+
+def test_menu_sem_link_diz_o_titulo_da_pagina(intranet, monkeypatch):
+    from banco import coleta, config
+    from banco.coleta import ErroColeta, coletar_intranet
+    from tests import intranet_simulada
+    monkeypatch.delenv("INTRANET_FREQUENCIA_URL")
+    monkeypatch.setattr(coleta, "ESPERA_MENU_MS", 500)
+    monkeypatch.setattr(intranet_simulada, "ATRASO_MENU", None)
+    with pytest.raises(ErroColeta) as e:
+        coletar_intranet("fulano", "segredo", Memoria(), 1, "recentes", config.carregar())
+    assert e.value.etapa == "frequencia" and "Início" in str(e.value)
+
+
 def test_senha_errada_vira_senha_invalida_sem_chamar_ao_logar(intranet):
     from banco.coleta import SenhaInvalida, coletar_intranet
     logins = []

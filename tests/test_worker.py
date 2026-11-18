@@ -11,6 +11,12 @@ def chave(monkeypatch):
     monkeypatch.setenv("CHAVE_CIFRA", cifra.gerar_chave())
 
 
+@pytest.fixture(autouse=True)
+def sem_espera(monkeypatch):
+    from banco import worker
+    monkeypatch.setattr(worker, "ESPERA_REPESCAGEM_S", 0)
+
+
 def coletor_falso(resultado=None, erro=None, erro_depois_do_login=False):
     chamadas = []
 
@@ -132,6 +138,80 @@ def test_lote_segue_depois_de_falhas():
     assert arm.usuario(ids["ana"]).situacao == "senha_desatualizada"
     estados = {c.usuario_id: c.estado for c in arm.coletas.values() if c.tipo == "cron"}
     assert estados == {ids["ana"]: "senha_invalida", ids["bia"]: "erro", ids["caio"]: "concluida"}
+
+
+def usuarios_ativos(arm, *nomes):
+    ids = {}
+    for nome in nomes:
+        u, _ = cadastro(arm, nome=nome, senha=nome)
+        arm.confirmar_senha(u.id, u.senha_cifrada)
+        arm.marcar_historico_completo(u.id)
+        ids[nome] = u.id
+    return ids
+
+
+def test_lote_tenta_de_novo_quem_falhou_depois_de_esperar():
+    # Lote de 18/11/2026: ERR_SOCKET_NOT_CONNECTED e menu sem o link, ambos passageiros
+    arm = Memoria()
+    ids = usuarios_ativos(arm, "ana", "bia", "caio")
+    chamadas, esperas = [], []
+
+    def coletor(usuario, senha, repo, usuario_id, modo, cfg, ao_progredir=None, ao_logar=None):
+        chamadas.append(usuario)
+        if usuario == "caio":
+            raise SenhaInvalida()
+        if chamadas.count(usuario) == 1 and usuario == "ana":
+            raise ErroColeta("frequencia", "não achei o link")
+        return []
+
+    executar_lote(arm, config.carregar(), coletor=coletor, dormir=esperas.append)
+    # Senha recusada não é repetida; uma coleta por usuário, mesmo com a repescagem
+    assert chamadas == ["ana", "bia", "caio", "ana"] and len(esperas) == 1
+    estados = {c.usuario_id: c.estado for c in arm.coletas.values() if c.tipo == "cron"}
+    assert estados == {ids["ana"]: "concluida", ids["bia"]: "concluida", ids["caio"]: "senha_invalida"}
+
+
+def test_lote_sem_falhas_nao_espera():
+    arm = Memoria()
+    usuarios_ativos(arm, "ana")
+    esperas = []
+    executar_lote(arm, config.carregar(), coletor=coletor_falso(), dormir=esperas.append)
+    assert esperas == []
+
+
+def test_repescagem_que_falha_de_novo_guarda_o_ultimo_erro():
+    arm = Memoria()
+    ids = usuarios_ativos(arm, "ana")
+    erros = iter([TimeoutError("primeira"), TimeoutError("segunda")])
+
+    def coletor(*a, **k):
+        raise next(erros)
+
+    executar_lote(arm, config.carregar(), coletor=coletor, dormir=lambda s: None)
+    (c,) = [c for c in arm.coletas.values() if c.usuario_id == ids["ana"] and c.tipo == "cron"]
+    assert c.estado == "erro" and "segunda" in c.erro
+
+
+def test_repescagem_pula_conta_bloqueada_e_respeita_o_limite_de_tempo():
+    from banco import worker
+    arm = Memoria()
+    ids = usuarios_ativos(arm, "ana", "bia")
+    chamadas = []
+
+    def coletor(usuario, *a, **k):
+        chamadas.append(usuario)
+        if usuario == "ana":
+            arm.definir_situacao(ids["ana"], "bloqueado")
+        raise TimeoutError("lenta")
+
+    executar_lote(arm, config.carregar(), coletor=coletor, dormir=lambda s: None)
+    assert chamadas == ["ana", "bia", "bia"]
+    chamadas.clear()
+    arm.definir_situacao(ids["ana"], "ativo")
+    tempos = iter([0, worker.LIMITE_REPESCAGEM_S + 1])
+    executar_lote(arm, config.carregar(), coletor=coletor, dormir=lambda s: None,
+                  relogio=lambda: next(tempos))
+    assert chamadas == ["ana", "bia"]
 
 
 def test_lote_termina_historico_de_entrada_que_morreu_depois_do_login():
