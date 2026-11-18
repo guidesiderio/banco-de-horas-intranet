@@ -17,6 +17,8 @@ MESES_POR_ANO = {"2025": [("7", "Julho"), ("8", "Agosto"), ("9", "Setembro"), ("
                  "2026": [("8", "Agosto"), ("9", "Setembro")]}
 ATRASO_AJAX = 0.4
 SEM_REGISTRO = {("2025", "7")}
+# Segundos até o script pôr o link de Frequência no menu; None: o menu nunca traz o link
+ATRASO_MENU = 0
 # Como na intranet real, "Buscar" é um botão que envia ano e mês por POST (AJAX) e troca
 # só o conteúdo de #divList; a página não é recarregada
 URL_BUSCA = "/intranet/presenca/DynMostraRegistroFrequencia-submit"
@@ -81,7 +83,13 @@ class H(BaseHTTPRequestHandler):
             html += f'<div id="divList">{conteudo_mes(ano, mes)}</div>{SCRIPT}</body></html>'
             return self._html(html)
         if "sessao=ok" in self.headers.get("Cookie", ""):
-            return self._html('<html><body><a href="/frequencia">Registro Frequência</a></body></html>')
+            if ATRASO_MENU is None:
+                return self._html('<html><head><title>Início</title></head><body></body></html>')
+            if not ATRASO_MENU:
+                return self._html('<html><body><a href="/frequencia">Registro Frequência</a></body></html>')
+            return self._html('<html><head><title>Início</title></head><body><script>setTimeout(() => {'
+                              'document.body.innerHTML = \'<a href="/frequencia">Registro Frequência</a>\';'
+                              f'}}, {int(ATRASO_MENU * 1000)});</script></body></html>')
         return self._html(LOGIN)
 
     def do_POST(self):

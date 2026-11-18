@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+import time
 
 from . import cifra, config
 from .armazenamento import Armazenamento
@@ -69,12 +70,21 @@ def executar_entrada(arm: Armazenamento, coleta_id: str, cfg: config.Config, col
         arm.atualizar_coleta(coleta_id, "concluida")
 
 
+# Falhas passageiras da intranet (menu ausente, ERR_SOCKET_NOT_CONNECTED) somem em seguida:
+# quem falhou é coletado de novo depois da primeira volta e desta espera
+ESPERA_REPESCAGEM_S = 60
+# A Sandbox do lote tem no máximo 45 minutos; a primeira volta de 60 usuários leva até 25.
+# Repescagem que começaria depois deste ponto fica para o lote seguinte
+LIMITE_REPESCAGEM_S = 35 * 60
+
+
 def executar_lote(arm: Armazenamento, cfg: config.Config, coletor=coletar_intranet,
-                  parte: int = 0, partes: int = 1) -> None:
-    # A divisão pelo id não muda se alguém for ativado entre o cron e o início do worker
-    for u in [u for u in arm.usuarios_ativos() if u.id % partes == parte]:
-        c = arm.criar_coleta(u.id, "cron")
-        arm.atualizar_coleta(c.id, "coletando")
+                  parte: int = 0, partes: int = 1, dormir=time.sleep, relogio=time.monotonic) -> None:
+    inicio = relogio()
+
+    def coletar(u, coleta_id: str, ultima: bool) -> bool:
+        """Coleta um usuário; devolve False se vale tentar de novo."""
+        arm.atualizar_coleta(coleta_id, "coletando")
         senha = None
         try:
             senha = cifra.decifrar(u.senha_cifrada)
@@ -84,13 +94,33 @@ def executar_lote(arm: Armazenamento, cfg: config.Config, coletor=coletar_intran
             coletor(u.usuario_intranet, senha, arm, u.id, modo, cfg)
         except SenhaInvalida:
             arm.definir_situacao(u.id, "senha_desatualizada")
-            arm.atualizar_coleta(c.id, "senha_invalida")
+            arm.atualizar_coleta(coleta_id, "senha_invalida")
         except Exception as e:  # noqa: BLE001
-            arm.atualizar_coleta(c.id, "erro", erro=resumo_erro(e, senha))
+            arm.atualizar_coleta(coleta_id, "erro", erro=resumo_erro(e, senha))
+            return ultima
         else:
             if not u.historico_completo:
                 arm.marcar_historico_completo(u.id)
-            arm.atualizar_coleta(c.id, "concluida")
+            arm.atualizar_coleta(coleta_id, "concluida")
+        return True
+
+    # A divisão pelo id não muda se alguém for ativado entre o cron e o início do worker
+    falhas = []
+    for u in [u for u in arm.usuarios_ativos() if u.id % partes == parte]:
+        c = arm.criar_coleta(u.id, "cron")
+        if not coletar(u, c.id, ultima=False):
+            falhas.append((u, c.id))
+    if not falhas:
+        return
+    dormir(ESPERA_REPESCAGEM_S)
+    for u, coleta_id in falhas:
+        if relogio() - inicio > LIMITE_REPESCAGEM_S:
+            break
+        # Relê o usuário: pode ter sido bloqueado ou apagado durante a primeira volta
+        atual = arm.usuario(u.id)
+        if atual is None or atual.situacao != "ativo":
+            continue
+        coletar(atual, coleta_id, ultima=True)
 
 
 def executar_admin(arm: Armazenamento, coleta_id: str, modo: str, cfg: config.Config,
