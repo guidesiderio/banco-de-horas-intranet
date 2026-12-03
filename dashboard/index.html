@@ -237,7 +237,6 @@ tr.fds td { color: #9a9383; }
 .topo-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 20px; }
 .ferramentas { display: flex; flex-wrap: wrap; gap: 12px; }
 .ferramentas .botao { padding: 7px 12px; font-size: 13px; }
-.cabecalho-impressao { display: none; }
 
 /* Entrada da página: os blocos sobem em sequência, uma vez */
 @keyframes subir { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
@@ -302,8 +301,6 @@ tr.fds td { color: #9a9383; }
   .grafico canvas { width: 100% !important; height: 100% !important; }
   .rodape { margin-top: 28px; }
   .revelar, .selo-dia { animation: none !important; }
-  .cabecalho-impressao:not(:empty) { display: flex; justify-content: space-between; gap: 16px; margin: -10px 0 26px; padding: 8px 0; border-top: var(--borda); border-bottom: var(--borda); font-size: 12px; }
-  .cabecalho-impressao b { text-transform: uppercase; letter-spacing: .03em; }
 }
 @media (prefers-reduced-motion: reduce) { .botao:active, .acao:active { transform: none; } }
 </style>
@@ -334,8 +331,8 @@ tr.fds td { color: #9a9383; }
       </div>
       <div class="topo-acoes so-tela">
         <div class="ferramentas" id="ferramentas" hidden>
-          <button id="imprimir" class="botao secundario" type="button" title="Abre a impressão do navegador; escolha &quot;Salvar como PDF&quot; para guardar o arquivo">
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 6V1.5h8V6M4 12H1.5V6h13v6H12"/><path d="M4 9.5h8v5H4z"/></svg>Relatório PDF</button>
+          <button id="baixarPdf" class="botao secundario" type="button" title="Baixa a retrospectiva do período em uma página A4">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M9.5 1.5H3v13h10V5z"/><path d="M9.5 1.5V5H13M8 7.5v5M5.8 10.3 8 12.5l2.2-2.2"/></svg><span>Relatório PDF</span></button>
           <button id="baixarCsv" class="botao secundario" type="button" title="Todos os dias coletados, em formato de planilha">
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M8 1.5v9M4.5 7 8 10.5 11.5 7M2 14.5h12"/></svg>Planilha CSV</button>
         </div>
@@ -345,7 +342,6 @@ tr.fds td { color: #9a9383; }
         </div>
       </div>
     </header>
-    <div class="cabecalho-impressao" id="cabecalhoImpressao" aria-hidden="true"></div>
 
     <div id="aviso" class="painel aviso" role="alert">
       <span class="aba"><b>Erro</b><span>a coleta não terminou</span></span>
@@ -874,8 +870,11 @@ function mostrarEntrada(msg) {
 }
 
 function mostrarPainel() {
+  // Vindo da tela inicial (entrada ou fim da coleta), o painel abre do topo, não na altura do formulário
+  const vindoDaEntrada = !document.getElementById("telaEntrada").hidden;
   document.body.classList.remove("sem-sessao");
   document.getElementById("telaEntrada").hidden = true;
+  if (vindoDaEntrada) scrollTo(0, 0);
   const local = !!DADOS.modo_local;
   document.getElementById("faixaExemplo").hidden = !exemplo;
   document.getElementById("conta").hidden = local || exemplo || !!verId;
@@ -1047,18 +1046,33 @@ document.getElementById("mostrarSenha").addEventListener("click", e => {
   e.currentTarget.setAttribute("aria-label", ver ? "Ocultar senha" : "Mostrar senha");
 });
 
-// Relatório: a impressão usa o layout de @media print; o cabeçalho diz de quem e de quando é
-const agoraTexto = () => new Date().toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
-document.getElementById("imprimir").addEventListener("click", () => {
-  const ms = DADOS.meses, quem = exemplo ? "exemplo com dados fictícios" : (DADOS.usuario || "modo local");
-  const cab = document.getElementById("cabecalhoImpressao");
-  cab.replaceChildren();
-  const titulo = document.createElement("b");
-  titulo.textContent = `Relatório do banco de horas, ${rotuloMes(ms[0])} a ${rotuloMes(ms[ms.length - 1])}`;
-  const sub = document.createElement("span");
-  sub.textContent = `${quem}, gerado em ${agoraTexto()}`;
-  cab.append(titulo, sub);
-  print();
+// Relatório: retrospectiva de uma página gerada no navegador (relatorio.js com o jsPDF), baixada direto.
+// Os dois scripts só são buscados no primeiro clique
+function carregarScript(src) {
+  return new Promise((ok, falha) => {
+    const s = document.createElement("script");
+    s.src = src; s.onload = ok;
+    s.onerror = () => { s.remove(); falha(new Error(`não consegui carregar ${src}`)); };
+    document.head.append(s);
+  });
+}
+let geradorPdf = null;
+const prepararPdf = () => geradorPdf ??= Promise.all([carregarScript("vendor/jspdf.umd.min.js"), carregarScript("relatorio.js")])
+  .catch(err => { geradorPdf = null; throw err; });
+
+document.getElementById("baixarPdf").addEventListener("click", async e => {
+  const b = e.currentTarget, texto = b.querySelector("span");
+  b.disabled = true; texto.textContent = "Gerando...";
+  try {
+    await prepararPdf();
+    const doc = await Relatorio.gerar(DADOS, {
+      rotulo: exemplo ? "Exemplo" : "Estagiário",
+      quem: exemplo ? "dados fictícios" : (DADOS.usuario || "modo local"),
+      geradoEm: new Date().toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }),
+    });
+    doc.save(Relatorio.nomeArquivo(DADOS));
+  } catch (err) { aviso("Não consegui gerar o relatório: " + err.message); }
+  finally { b.disabled = false; texto.textContent = "Relatório PDF"; }
 });
 
 // Planilha com todos os dias coletados; ";" e BOM para o Excel em português abrir direto
@@ -1093,10 +1107,7 @@ document.getElementById("acoes").addEventListener("click", e => {
 // O Chart.js não acompanha a troca para o layout de impressão; redimensiona antes e depois
 const redimensionarGraficos = () => [gMeses, gDias].forEach(g => g && g.resize());
 addEventListener("beforeprint", redimensionarGraficos);
-addEventListener("afterprint", () => {
-  redimensionarGraficos();
-  document.getElementById("cabecalhoImpressao").replaceChildren();
-});
+addEventListener("afterprint", redimensionarGraficos);
 document.body.classList.add("animar");
 abrirPeloEndereco().catch(err => aviso("Não consegui ler os dados: " + err.message));
 </script>
