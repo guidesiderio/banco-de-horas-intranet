@@ -393,9 +393,8 @@
     const sinal = s => { d.fonte("bold", 7); doc.text(s, x + 1.6, y + 3.7); x += 5; };
     caixa("saldo real"); sinal("="); caixa("saldo da intranet", "hach"); sinal("+"); caixa("horas acima de 5h por dia", COR.mostarda);
     d.fonte("normal", 5.9, COR.tinta2);
-    const nota = "Feriados, abonos, ausências e a meta mensal seguem a conta da intranet. Como a intranet zera o saldo "
-      + "a cada mês, o saldo geral é a soma dos saldos reais de todos os meses. Projeto independente, sem vínculo "
-      + "oficial com o TJ-PI: banco-de-horas-plum.vercel.app";
+    const nota = "Feriados e abonos seguem a intranet. Projeto independente, sem vínculo oficial com o TJ-PI: "
+      + "banco-de-horas-plum.vercel.app";
     doc.text(doc.splitTextToSize(nota, LARG), X0, y + 9.4, { lineHeightFactor: 1.35 });
   }
 

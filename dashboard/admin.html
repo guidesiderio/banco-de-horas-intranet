@@ -97,7 +97,6 @@ input, select { border: var(--borda); background: #fffdf6; padding: 8px 10px; mi
 .saida:empty::before { content: attr(data-vazio); color: var(--tinta-2); }
 .ponto { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--tinta); margin-right: 8px; vertical-align: -1px; background: var(--hachura); }
 .ponto.ok { background: var(--ok); } .ponto.alerta { background: var(--negativo); } .ponto.espera { background: var(--mostarda); }
-.entrada-texto { max-width: 52ch; margin: 0 0 22px; font-size: 13px; color: var(--tinta-2); }
 .saida { margin: 16px 0 0; padding: 10px; min-height: 2.5em; border: 1.5px dashed var(--tinta); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
 
 @media (max-width: 860px) {
@@ -137,10 +136,9 @@ input, select { border: var(--borda); background: #fffdf6; padding: 8px 10px; mi
     <p id="aviso" class="aviso" role="alert" hidden></p>
 
     <section id="telaEntrada" hidden>
-      <p class="entrada-texto">Área do administrador do serviço. Daqui dá para ver o lote noturno, recoletar ou bloquear uma conta e disparar o alerta por e-mail. Toda ação fica registrada.</p>
       <form id="formEntrada" class="painel entrada">
         <span class="aba"><b>Acesso</b><span>administrador</span></span>
-        <label>Senha do administrador
+        <label>Senha
           <input name="senha" type="password" autocomplete="current-password" required>
         </label>
         <button class="botao" type="submit">Entrar</button>
@@ -187,7 +185,7 @@ input, select { border: var(--borda); background: #fffdf6; padding: 8px 10px; mi
             </label>
             <button class="botao perigo" type="submit" disabled>Excluir conta e dados</button>
           </form>
-          <pre id="saidaUsuario" class="saida" aria-live="polite" data-vazio="A resposta das ações sobre esta conta aparece aqui."></pre>
+          <pre id="saidaUsuario" class="saida" aria-live="polite" data-vazio="Sem resposta ainda."></pre>
         </div>
       </section>
 
@@ -201,7 +199,7 @@ input, select { border: var(--borda); background: #fffdf6; padding: 8px 10px; mi
             <button class="botao secundario" type="button" data-comando="email-teste">E-mail de teste</button>
             <button class="botao" type="button" data-comando="encerrar" data-confirmar="Confirmar encerramento">Encerrar entradas abandonadas</button>
           </div>
-          <pre id="saidaComandos" class="saida" aria-live="polite" data-vazio="A resposta dos comandos aparece aqui, como a API devolveu."></pre>
+          <pre id="saidaComandos" class="saida" aria-live="polite" data-vazio="Sem resposta ainda."></pre>
         </div>
       </section>
 
