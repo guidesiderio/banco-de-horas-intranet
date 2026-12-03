@@ -74,7 +74,7 @@ Um cron da Vercel dispara às 03:00 (horário do Piauí). A função tem 60 s e 
 
 ### Senhas e privacidade
 
-- A senha da intranet fica cifrada com Fernet (`banco/cifra.py`); a chave só existe nas variáveis de ambiente da Vercel. A tela de entrada diz isso com todas as letras, inclusive que quem administra o serviço consegue decifrá-la.
+- A senha da intranet fica cifrada com Fernet (`banco/cifra.py`); a chave só existe nas variáveis de ambiente da Vercel. A tela de entrada avisa que a senha fica guardada e como apagar a conta.
 - Na primeira entrada a senha fica "pendente" até a intranet aceitá-la. Se a intranet recusar, o cadastro é desfeito.
 - Cada login tem no máximo 3 tentativas de entrada por hora.
 - "Excluir minha conta" apaga usuário, senha, meses coletados e o registro de tentativas.
