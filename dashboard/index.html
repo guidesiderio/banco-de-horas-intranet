@@ -60,7 +60,6 @@ button, select { font: inherit; color: inherit; }
 .carimbo { position: absolute; font: 500 11px/1 var(--mono); letter-spacing: .04em; color: var(--tinta-2); text-transform: uppercase; }
 .carimbo.ne { top: 12px; left: 44px; } .carimbo.nd { top: 12px; right: 44px; }
 .carimbo.se { bottom: 14px; left: 44px; } .carimbo.sd { bottom: 14px; right: 44px; }
-.carimbo.lateral { right: 12px; top: 50%; writing-mode: vertical-rl; transform: translateY(-50%); }
 .moldura { position: absolute; inset: 28px 30px 32px; border: 1px solid var(--tinta); pointer-events: none; }
 .moldura::before, .moldura::after { content: ""; position: absolute; width: 14px; height: 14px; border: 0 solid var(--tinta); }
 .moldura::before { top: -6px; left: -6px; border-top-width: 3px; border-left-width: 3px; }
@@ -96,7 +95,6 @@ button, select { font: inherit; color: inherit; }
 .painel.liso { box-shadow: none; }
 .aba { position: absolute; top: -2px; left: -2px; background: var(--papel); border: var(--borda); padding: 3px 10px; font-size: 13px; }
 .aba b { text-transform: uppercase; margin-right: 6px; }
-.legenda-fig { margin-top: 10px; font-size: 12px; color: var(--tinta-2); }
 
 /* 01: saldo geral */
 .saldo { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(280px, 1fr); gap: 28px; align-items: start; }
@@ -105,7 +103,7 @@ button, select { font: inherit; color: inherit; }
 .saldo-numero { font-size: clamp(52px, 8.4vw, 112px); font-weight: 800; letter-spacing: -.045em; line-height: .95; margin: 6px 0 18px; font-variant-numeric: tabular-nums; }
 .faixa { display: inline-block; background: var(--mostarda); border: 1.5px solid var(--tinta); padding: 6px 14px; font-size: clamp(16px, 2vw, 22px); font-weight: 700; }
 .saldo-texto { max-width: 60ch; margin: 18px 0 0; font-size: 14px; }
-.saldo-texto .neg { font-weight: 700; }
+.saldo-texto b { font-weight: 700; }
 
 .status { display: grid; gap: 10px; }
 .status h3 { margin: 0 0 4px; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; }
@@ -188,8 +186,7 @@ tr.fds td { color: #9a9383; }
 .termos dd { margin: 2px 0 0; color: var(--tinta-2); }
 .coleta-estado { font-size: 18px; font-weight: 700; margin: 0; }
 /* Tela inicial: abertura e dia de exemplo */
-.chamada { margin: 0 0 18px; max-width: 24ch; font-size: clamp(28px, 5.6vw, 54px); font-weight: 800; letter-spacing: -.03em; line-height: 1.08; }
-.chamada-texto { max-width: 62ch; margin: 0 0 24px; font-size: 15px; }
+.chamada { margin: 0 0 28px; max-width: 24ch; font-size: clamp(28px, 5.6vw, 54px); font-weight: 800; letter-spacing: -.03em; line-height: 1.08; }
 .chamada-botoes { display: flex; flex-wrap: wrap; gap: 14px; }
 .botao.secundario { background: var(--papel); }
 .botao.secundario:hover { background: var(--mostarda-clara); }
@@ -216,8 +213,7 @@ tr.fds td { color: #9a9383; }
 .selo-dia span { font-size: 10px; font-weight: 700; letter-spacing: .06em; }
 
 .passos { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
-.passo strong { display: block; font-size: 15px; line-height: 1.35; margin-bottom: 8px; }
-.passo p { margin: 0; font-size: 13px; color: var(--tinta-2); }
+.passo strong { display: block; font-size: 15px; line-height: 1.35; }
 .formula { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 28px 0 0; font-size: 14px; font-weight: 700; }
 .formula span { border: 1.5px solid var(--tinta); padding: 4px 10px; background: var(--papel); }
 .formula .hachurado { background: repeating-linear-gradient(135deg, var(--grade) 0 2px, var(--papel) 2px 9px); }
@@ -266,8 +262,6 @@ tr.fds td { color: #9a9383; }
   .folha { padding: 30px 16px 36px; }
   .moldura { inset: 24px 8px 28px; }
   .carimbo.ne, .carimbo.se { left: 16px; } .carimbo.nd, .carimbo.sd { right: 16px; }
-  .carimbo.lateral { display: none; }
-  .carimbo .longo { display: none; }
   .conteudo { padding: 22px 6px 6px; }
   .painel { padding: 34px 12px 12px; }
   .grafico { height: 280px; }
@@ -285,10 +279,9 @@ tr.fds td { color: #9a9383; }
   .painel, .linha-status, .acao, .selo, .faixa, .logo, .mes-btn, .diverge span, .chip, .nota-lateral { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   html, body { background: none; }
   .folha { max-width: none; min-height: 0; padding: 22px 0; background: none; }
-  .moldura, .carimbo.lateral, .so-tela, .acao .seta { display: none !important; }
+  .moldura, .so-tela, .acao .seta { display: none !important; }
   .carimbo.ne, .carimbo.se { left: 0; } .carimbo.nd, .carimbo.sd { right: 0; }
   .carimbo.ne, .carimbo.nd { top: 0; } .carimbo.se, .carimbo.sd { bottom: 0; }
-  .carimbo .longo { display: inline; }
   .conteudo { padding: 18px 0 10px; }
   .secao { margin-top: 36px; }
   .titulo-secao { display: flex; width: fit-content; }
@@ -310,9 +303,8 @@ tr.fds td { color: #9a9383; }
   <div class="moldura" aria-hidden="true"></div>
   <span class="carimbo ne">Projeto: banco-de-horas-real</span>
   <span class="carimbo nd" id="carimboFolha">Folha: --</span>
-  <span class="carimbo se">Fonte: intranet TJ-PI<span class="longo">, registro de frequência</span></span>
+  <span class="carimbo se">Fonte: intranet TJ-PI</span>
   <span class="carimbo sd" id="carimboLeitura">Leitura: --</span>
-  <span class="carimbo lateral">Estágio TJ-PI / banco de horas real</span>
 
   <div class="conteudo">
     <div id="faixaExemplo" class="faixa-exemplo so-tela" hidden>
@@ -353,12 +345,11 @@ tr.fds td { color: #9a9383; }
         <div class="heroi-texto revelar">
           <p class="titulo-secao"><span class="selo">00</span>O que é</p>
           <h1 class="chamada" id="tAbertura">A intranet conta no máximo 5h por dia. Este painel soma o resto.</h1>
-          <p class="chamada-texto">Para estagiários do TJ-PI. Você entra com o mesmo usuário e senha da intranet, o serviço lê seu Registro Frequência e recalcula o saldo do banco de horas sem o limite diário.</p>
           <div class="chamada-botoes">
             <button id="irEntrar" class="botao" type="button">Entrar</button>
-            <button id="verExemplo" class="botao secundario" type="button">Ver um painel de exemplo</button>
+            <button id="verExemplo" class="botao secundario" type="button">Ver exemplo</button>
           </div>
-          <p class="nota">O serviço só lê a tela de frequência. Ele não registra ponto nem altera nada na intranet.</p>
+          <p class="nota">Só leitura: nada muda na intranet.</p>
         </div>
         <div class="painel como heroi-dia revelar" aria-label="Exemplo: num dia de 6:30 trabalhadas, a intranet conta 5:00 e 1:30 fica de fora">
           <span class="aba"><b>Exemplo</b><span>um dia de estágio</span></span>
@@ -377,18 +368,15 @@ tr.fds td { color: #9a9383; }
         <ol class="passos">
           <li class="painel passo">
             <span class="aba"><b>Passo 1</b></span>
-            <strong>Você entra com a senha da intranet</strong>
-            <p>Na primeira vez, o serviço confere a senha no TJ-PI e lê todo o seu histórico de frequência. Leva alguns minutos.</p>
+            <strong>Entre com a senha da intranet</strong>
           </li>
           <li class="painel passo">
             <span class="aba"><b>Passo 2</b></span>
             <strong>O saldo é refeito pelas batidas</strong>
-            <p>Para cada dia, o tempo entre entrada e saída menos o que a intranet contou. Feriados, abonos e a meta do mês seguem a conta da intranet.</p>
           </li>
           <li class="painel passo">
             <span class="aba"><b>Passo 3</b></span>
-            <strong>Toda madrugada, os dados se atualizam</strong>
-            <p>Às 3h, o serviço relê o mês atual e o anterior. Dia sem batida de saída aparece numa lista, para você pedir a correção a tempo.</p>
+            <strong>Atualiza toda madrugada</strong>
           </li>
         </ol>
         <p class="formula"><span>saldo real</span> = <span class="hachurado">saldo da intranet</span> + <span class="realce">horas acima de 5h por dia</span></p>
@@ -399,7 +387,7 @@ tr.fds td { color: #9a9383; }
       <div class="entrada-grade">
       <div class="entrada">
       <form id="formEntrada" class="painel form-entrada">
-        <span class="aba"><b>Intranet</b><span>mesmo usuário e senha da intranet do TJ-PI</span></span>
+        <span class="aba"><b>Intranet</b><span>mesmo login do TJ-PI</span></span>
         <label>Usuário<input name="usuario" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
         <label>Senha
           <span class="campo-senha">
@@ -408,32 +396,31 @@ tr.fds td { color: #9a9383; }
           </span>
         </label>
         <button class="botao" type="submit"><span>Entrar</span><span class="ponto" aria-hidden="true"></span></button>
-        <p class="nota">A primeira leitura leva alguns minutos. Depois disso, seus dados são atualizados toda madrugada.</p>
         <p class="nota erro-entrada" id="erroEntrada" role="alert"></p>
       </form>
       <div id="painelColeta" class="painel" hidden>
-        <span class="aba"><b>Coleta</b><span>lendo sua frequência na intranet</span></span>
+        <span class="aba"><b>Coleta</b><span>lendo a intranet</span></span>
         <p class="coleta-estado" id="coletaEstado">Preparando o coletor</p>
         <div class="coleta-barra" id="coletaBarra" aria-hidden="true">[------------------------]</div>
         <p class="nota" id="coletaProgresso"></p>
-        <p class="nota">Pode deixar esta aba aberta. O painel aparece sozinho quando a leitura terminar.</p>
+        <p class="nota">O painel abre sozinho ao terminar.</p>
       </div>
       </div>
       <div class="painel termos" id="termos">
         <span class="aba"><b>Aviso</b><span>sua senha fica guardada</span></span>
         <dl>
-          <dt>O que fica guardado</dt>
-          <dd>Seu usuário da intranet, sua senha cifrada e as páginas de "Registro Frequência" lidas a cada mês.</dd>
-          <dt>Para que</dt>
-          <dd>Toda madrugada o serviço entra na intranet com a sua senha para ler a tela de frequência dos dois últimos meses. Ele só consulta; não registra ponto nem altera nada na intranet.</dd>
-          <dt>Quem consegue ler a senha</dt>
-          <dd>A senha fica cifrada no banco de dados, mas o serviço precisa decifrá-la para entrar na intranet. Por isso, quem administra o serviço tem a chave que a decifra.</dd>
+          <dt>Guardado</dt>
+          <dd>Usuário, senha cifrada e as páginas de frequência.</dd>
+          <dt>Uso</dt>
+          <dd>Ler a frequência toda madrugada.</dd>
+          <dt>Senha</dt>
+          <dd>Cifrada, mas quem administra o serviço consegue decifrá-la.</dd>
           <dt>Onde</dt>
-          <dd>Nos servidores da Vercel e do Neon em São Paulo.</dd>
-          <dt>Como sair</dt>
-          <dd>"Excluir minha conta e meus dados", no fim do painel, apaga seu usuário, sua senha, os meses coletados e o registro das suas tentativas de entrada. Trocar a senha da intranet também impede novos acessos.</dd>
+          <dd>Vercel e Neon, em São Paulo.</dd>
+          <dt>Sair</dt>
+          <dd>"Excluir minha conta", no fim do painel, apaga tudo.</dd>
         </dl>
-        <p class="nota">Ao entrar, você concorda com essas condições.</p>
+        <p class="nota">Ao entrar, você concorda.</p>
       </div>
       </div>
       </section>
@@ -444,7 +431,7 @@ tr.fds td { color: #9a9383; }
       <h2 class="titulo-secao" id="t1"><span class="selo">01</span>Saldo geral</h2>
       <div class="saldo">
         <div class="painel">
-          <span class="aba"><b>Real</b><span>com todas as horas que você trabalhou</span></span>
+          <span class="aba"><b>Real</b><span>sem o limite de 5h</span></span>
           <div class="saldo-rotulo" id="saldoPeriodo">Carregando</div>
           <div class="saldo-numero" id="saldoNumero">--:--:--</div>
           <span class="faixa" id="saldoFaixa">lendo dados</span>
@@ -458,19 +445,17 @@ tr.fds td { color: #9a9383; }
       <h2 class="titulo-secao" id="t2"><span class="selo">02</span>Mês a mês</h2>
       <div class="grade-meses">
         <div class="painel">
-          <span class="aba"><b>Saldo</b><span>de cada mês, em horas</span></span>
+          <span class="aba"><b>Saldo</b><span>por mês</span></span>
           <div class="legenda">
-            <span><i class="hach"></i>Sistema, com limite de 5h por dia</span>
-            <span><i class="amarelo"></i>Real, sem limite</span>
-            <span><i class="linha"></i>Acumulado real</span>
+            <span><i class="hach"></i>Intranet</span>
+            <span><i class="amarelo"></i>Real</span>
+            <span><i class="linha"></i>Saldo geral</span>
           </div>
           <div class="grafico"><canvas id="graficoMeses" aria-label="Saldo de cada mês, sistema e real, com o acumulado"></canvas></div>
-          <div class="legenda-fig" id="legendaMeses"></div>
         </div>
         <div class="painel">
-          <span class="aba"><b>Consolidado</b><span class="so-tela">clique no mês para ver os dias</span></span>
+          <span class="aba"><b>Consolidado</b><span class="so-tela">clique num mês</span></span>
           <div class="rolagem"><table id="tabelaMeses"></table></div>
-          <div class="legenda-fig">Barra em amarelo: mês positivo. Barra hachurada: mês negativo. O traço vertical é o zero.</div>
         </div>
       </div>
     </section>
@@ -480,9 +465,7 @@ tr.fds td { color: #9a9383; }
       <div class="sem-saida">
         <div class="acoes" id="acoes"></div>
         <div class="nota-lateral">
-          <p>Quando falta a batida de saída, a intranet marca o dia como "Em Aberto" e conta zero horas.</p>
-          <p>Para recuperar essas horas, peça a correção em "Justificar Ponto Ausente", na tela de Registro Frequência.</p>
-          <p id="notaUltimo"></p>
+          <p>A intranet conta zero nesses dias. Peça a correção em "Justificar Ponto Ausente".</p>
         </div>
       </div>
     </section>
@@ -496,14 +479,13 @@ tr.fds td { color: #9a9383; }
         <div class="painel">
           <span class="aba"><b>Horas</b><span>por dia</span></span>
           <div class="legenda">
-            <span><i class="hach"></i>Contado pelo sistema</span>
-            <span><i class="amarelo"></i>Acima de 5h, não contado</span>
+            <span><i class="hach"></i>Intranet</span>
+            <span><i class="amarelo"></i>Acima de 5h</span>
           </div>
           <div class="grafico"><canvas id="graficoDias" aria-label="Horas por dia do mês escolhido"></canvas></div>
-          <div class="legenda-fig" id="legendaDias"></div>
         </div>
         <div class="painel">
-          <span class="aba"><b>Registro</b><span>batidas e cálculo de cada dia</span></span>
+          <span class="aba"><b>Registro</b></span>
           <div class="rolagem"><table id="tabelaDias"></table></div>
         </div>
       </div>
@@ -513,7 +495,7 @@ tr.fds td { color: #9a9383; }
     </p>
 
     <footer class="rodape">
-      <p>Saldo real do mês = saldo do mês na intranet + tempo acima de 5h por dia. O saldo geral soma os saldos reais de todos os meses, porque a intranet zera o saldo a cada mês. Feriados, abonos e ausências seguem a conta da intranet.</p>
+      <p>Saldo real = saldo da intranet + horas acima de 5h por dia. Feriados e abonos seguem a intranet.</p>
       <span class="faixa">suas horas, contadas inteiras</span>
     </footer>
   </div>
@@ -645,16 +627,13 @@ function opcoesBase() {
 function renderSaldo() {
   const t = DADOS.totais, ms = DADOS.meses;
   const periodo = `${rotuloMes(ms[0])} a ${rotuloMes(ms[ms.length - 1])}`;
-  document.getElementById("saldoPeriodo").textContent = `Seu saldo somando ${ms.length} meses, de ${periodo}`;
+  document.getElementById("saldoPeriodo").textContent = `${periodo}, ${ms.length} ${ms.length > 1 ? "meses" : "mês"}`;
   const n = document.getElementById("saldoNumero");
   n.className = `saldo-numero ${neg(t.saldo_acumulado_real)}`;
   contar(n, t.saldo_acumulado_real);
   document.getElementById("saldoFaixa").textContent = `a intranet mostra ${fmt(t.saldo_acumulado_sistema, true)}`;
   document.getElementById("saldoTexto").innerHTML =
-    `A diferença são ${hm(t.excedente_total)} que você trabalhou além de 5h por dia, em ${t.dias_com_excedente} dias, e que a intranet descartou. ` +
-    (t.saldo_acumulado_real >= 0
-      ? "Com essas horas de volta, você fecha o período no positivo."
-      : `Mesmo com essas horas, faltam <span class="neg">${hm(t.saldo_acumulado_real)}</span> para zerar.`);
+    `<b>${hm(t.excedente_total)}</b> que a intranet descartou.`;
   document.getElementById("carimboFolha").textContent = `Folha: ${rotuloMes(ms[ms.length - 1])}`;
 }
 
@@ -666,11 +645,11 @@ function renderStatus() {
   const linha = (nome, valor, frac, ponto) => `<div class="linha-status">
       <span class="nome">${nome}</span><span class="valor">${valor}</span>
       <span class="barra">${barraTexto(frac)}</span></div>`;
-  document.getElementById("status").innerHTML = `<h3>Status do período</h3>` +
+  document.getElementById("status").innerHTML = `<h3>Período</h3>` +
     linha("Meses no positivo", `${t.meses_positivos} de ${ms.length}`, t.meses_positivos / ms.length) +
     linha("Dias acima de 5h", `${t.dias_com_excedente} de ${trabalhados}`, trabalhados ? t.dias_com_excedente / trabalhados : 0) +
     linha("Dias com saída batida", `${comSaida} de ${trabalhados}`, trabalhados ? comSaida / trabalhados : 0) +
-    linha("Horas que a intranet contou", `${hm(t.trabalhadas_sistema)} de ${hm(t.trabalhadas_real)}`, t.trabalhadas_real ? t.trabalhadas_sistema / t.trabalhadas_real : 0);
+    linha("Horas contadas", `${hm(t.trabalhadas_sistema)} de ${hm(t.trabalhadas_real)}`, t.trabalhadas_real ? t.trabalhadas_sistema / t.trabalhadas_real : 0);
 }
 
 function renderMeses() {
@@ -704,8 +683,6 @@ function renderMeses() {
     },
     options: op,
   });
-  document.getElementById("legendaMeses").textContent =
-    `fig. 02: ${ms.length} meses, de ${rotuloMes(ms[0])} a ${rotuloMes(ms[ms.length - 1])}. A linha tracejada é o saldo geral mês após mês.`;
 
   const escala = Math.max(1, ...ms.map(m => Math.abs(m.saldo_mes_real)));
   const sel = +document.getElementById("seletorMes").value;
@@ -747,8 +724,6 @@ function renderSemSaida() {
         <small>${d.batidas.length > 1 ? "batidas" : "entrada"} ${d.batidas.map(hhmm).join(" ") || "nenhuma"}, sem saída</small></span>
         <span class="ponto alerta" aria-hidden="true"></span></button>`).join("")
     : `<p class="vazio">Nenhum dia ficou em aberto no período.</p>`;
-  document.getElementById("notaUltimo").textContent = lista.length
-    ? `São ${lista.length} dias no período. O mais recente é ${dataDia(lista[0].m, lista[0].d.dia)}.` : "";
 }
 
 function renderDias(idx) {
@@ -780,9 +755,6 @@ function renderDias(idx) {
     },
     options: op,
   });
-  const comExc = dias.filter(d => d.excedente > 0).length;
-  document.getElementById("legendaDias").textContent =
-    `fig. 04: ${comExc} dias acima de 5h, somando ${fmt(m.excedente)}. Saldo real do mês ${fmt(m.saldo_mes_real, true)}.`;
 
   const linhas = [...dias].reverse().map(d => {
     const fds = /s[áa]b|dom/i.test(d.semana);
