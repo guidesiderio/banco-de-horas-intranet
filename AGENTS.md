@@ -31,6 +31,7 @@ python -m venv .venv
 .venv/Scripts/python -m banco.admin gerar-hash        gera o ADMIN_SENHA_HASH (pede a senha; interativo)
 .venv/Scripts/python scripts/gerar_exemplo.py          regrava dashboard/exemplo.json (painel de exemplo da página inicial)
 .venv/Scripts/python scripts/gerar_cartao.py           regrava dashboard/cartao.png e icone-180.png com Playwright
+.venv/Scripts/python scripts/gravar_demo.py            regrava docs/imagens/demo.webp (animação do README; precisa de ffmpeg e pdftoppm)
 .venv/Scripts/python -m banco.armazenamento_pg criar-esquema   cria as tabelas no Neon (DATABASE_URL)
 .venv/Scripts/python -m banco.sandbox criar-snapshot   recria o snapshot da Sandbox (só quando mudar requirements*)
 TEST_DATABASE_URL=... pytest tests/test_armazenamento.py   contrato também contra o Postgres

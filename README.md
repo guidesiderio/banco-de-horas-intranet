@@ -4,7 +4,7 @@ Serviço web que recalcula o banco de horas dos estagiários do TJ-PI sem o limi
 
 Em produção em https://banco-de-horas-plum.vercel.app (há um painel de exemplo, com dados fictícios, em [`/#exemplo`](https://banco-de-horas-plum.vercel.app/#exemplo)).
 
-![Página inicial](docs/imagens/inicio.png)
+![Da página inicial ao painel de exemplo e à retrospectiva em PDF](docs/imagens/demo.webp)
 
 ## O problema
 
@@ -13,6 +13,8 @@ O registro de frequência da intranet do Tribunal de Justiça do Piauí conta no
 O serviço entra na intranet com o usuário e a senha do estagiário, lê a tela "Registro Frequência" de cada mês, refaz a conta a partir das batidas e mostra o resultado num painel. Ele só lê; não registra ponto nem altera nada na intranet.
 
 ## O painel
+
+![Página inicial](docs/imagens/inicio.png)
 
 ![Painel com saldo geral e saldo mês a mês](docs/imagens/painel.png)
 
