@@ -1,4 +1,5 @@
 """Tela inicial e modo de exemplo no navegador, contra a API com armazenamento em memória."""
+import re
 import socket
 import threading
 import time
@@ -225,11 +226,31 @@ def test_relatorio_e_planilha_so_aparecem_no_painel(site, pagina):
     assert any(l.startswith("2026-07-22;") and ";sim;" in l for l in linhas)
 
 
-def test_imprimir_monta_o_cabecalho_do_relatorio(site, pagina):
+def test_relatorio_pdf_baixa_uma_pagina_sem_abrir_a_impressao(site, pagina):
     base, arm, disp = site
     pagina.goto(base + "/#exemplo")
     expect(pagina.locator("#faixaExemplo")).to_be_visible()
-    pagina.evaluate("window.print = () => {}")
-    pagina.click("#imprimir")
-    expect(pagina.locator("#cabecalhoImpressao")).to_contain_text("Relatório do banco de horas, mar/26 a ago/26")
-    expect(pagina.locator("#cabecalhoImpressao")).to_contain_text("exemplo com dados fictícios")
+    pagina.evaluate("() => { window.print = () => { window.imprimiu = true } }")
+    with pagina.expect_download() as baixado:
+        pagina.click("#baixarPdf")
+    arquivo = baixado.value
+    assert arquivo.suggested_filename == "retrospectiva-banco-de-horas-2026-03-a-2026-08.pdf"
+    conteudo = open(arquivo.path(), "rb").read()
+    assert conteudo.startswith(b"%PDF")
+    assert len(re.findall(rb"/Type\s*/Page[^s]", conteudo)) == 1
+    assert not pagina.evaluate("window.imprimiu === true")
+    expect(pagina.locator("#baixarPdf")).to_be_enabled()
+    expect(pagina.locator("#baixarPdf")).to_have_text("Relatório PDF")
+
+
+def test_entrar_com_a_pagina_rolada_abre_o_painel_no_topo(site, pagina):
+    base, arm, disp = site
+    ativo_com_meses(arm)
+    pagina.goto(base + "/")
+    pagina.fill("#formEntrada input[name=usuario]", "ana")
+    pagina.fill("#formEntrada input[name=senha]", "certa")
+    pagina.evaluate("scrollTo(0, document.body.scrollHeight)")
+    assert pagina.evaluate("scrollY") > 300
+    pagina.click("#formEntrada button[type=submit]")
+    expect(pagina.locator("#conta")).to_be_visible()
+    assert pagina.evaluate("scrollY") == 0

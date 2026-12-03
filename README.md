@@ -16,7 +16,7 @@ O serviço entra na intranet com o usuário e a senha do estagiário, lê a tela
 
 ![Painel com saldo geral e saldo mês a mês](docs/imagens/painel.png)
 
-O saldo geral abre o painel, ao lado do valor que a intranet mostra. Logo abaixo vêm o saldo de cada mês (gráfico e tabela), a lista de dias sem batida de saída e o registro dia a dia, com as batidas e o cálculo de cada dia. O painel também gera um relatório em PDF pela impressão do navegador e uma planilha CSV com todos os dias coletados, pronta para abrir no Excel.
+O saldo geral abre o painel, ao lado do valor que a intranet mostra. Logo abaixo vêm o saldo de cada mês (gráfico e tabela), a lista de dias sem batida de saída e o registro dia a dia, com as batidas e o cálculo de cada dia. O painel também baixa uma retrospectiva do período em PDF, de uma página só (saldo, gráfico dos meses, destaques como o dia mais longo e a tabela consolidada), e uma planilha CSV com todos os dias coletados, pronta para abrir no Excel. O PDF é desenhado em vetor no próprio navegador, com o jsPDF e a mesma fonte do site.
 
 | Dia a dia | No celular |
 |---|---|
