@@ -94,6 +94,10 @@ input, select { border: var(--borda); background: #fffdf6; padding: 8px 10px; mi
 .botoes { display: flex; flex-wrap: wrap; gap: 12px; }
 .excluir { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin-top: 16px; }
 .filtros { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 14px; }
+.saida:empty::before { content: attr(data-vazio); color: var(--tinta-2); }
+.ponto { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--tinta); margin-right: 8px; vertical-align: -1px; background: var(--hachura); }
+.ponto.ok { background: var(--ok); } .ponto.alerta { background: var(--negativo); } .ponto.espera { background: var(--mostarda); }
+.entrada-texto { max-width: 52ch; margin: 0 0 22px; font-size: 13px; color: var(--tinta-2); }
 .saida { margin: 16px 0 0; padding: 10px; min-height: 2.5em; border: 1.5px dashed var(--tinta); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
 
 @media (max-width: 860px) {
@@ -133,6 +137,7 @@ input, select { border: var(--borda); background: #fffdf6; padding: 8px 10px; mi
     <p id="aviso" class="aviso" role="alert" hidden></p>
 
     <section id="telaEntrada" hidden>
+      <p class="entrada-texto">Área do administrador do serviço. Daqui dá para ver o lote noturno, recoletar ou bloquear uma conta e disparar o alerta por e-mail. Toda ação fica registrada.</p>
       <form id="formEntrada" class="painel entrada">
         <span class="aba"><b>Acesso</b><span>administrador</span></span>
         <label>Senha do administrador
@@ -182,7 +187,7 @@ input, select { border: var(--borda); background: #fffdf6; padding: 8px 10px; mi
             </label>
             <button class="botao perigo" type="submit" disabled>Excluir conta e dados</button>
           </form>
-          <pre id="saidaUsuario" class="saida" aria-live="polite"></pre>
+          <pre id="saidaUsuario" class="saida" aria-live="polite" data-vazio="A resposta das ações sobre esta conta aparece aqui."></pre>
         </div>
       </section>
 
@@ -196,7 +201,7 @@ input, select { border: var(--borda); background: #fffdf6; padding: 8px 10px; mi
             <button class="botao secundario" type="button" data-comando="email-teste">E-mail de teste</button>
             <button class="botao" type="button" data-comando="encerrar" data-confirmar="Confirmar encerramento">Encerrar entradas abandonadas</button>
           </div>
-          <pre id="saidaComandos" class="saida" aria-live="polite"></pre>
+          <pre id="saidaComandos" class="saida" aria-live="polite" data-vazio="A resposta dos comandos aparece aqui, como a API devolveu."></pre>
         </div>
       </section>
 
@@ -325,18 +330,38 @@ async function carregarTudo() {
 }
 
 const ORDEM_SITUACOES = ["ativo", "senha_desatualizada", "validando", "bloqueado"];
+// Nomes do banco para a tela; o ponto repete a situação em cor, mas o texto basta sozinho
+const SITUACOES = {
+  ativo: ["ativo", "ok"], senha_desatualizada: ["senha desatualizada", "alerta"],
+  validando: ["validando", "espera"], bloqueado: ["bloqueado", ""],
+};
+const ESTADOS = {
+  concluida: ["concluída", "ok"], erro: ["erro", "alerta"], senha_invalida: ["senha recusada", "alerta"],
+  pendente: ["pendente", "espera"], validando: ["validando", "espera"], coletando: ["coletando", "espera"],
+};
+const nomeSituacao = k => (SITUACOES[k] || [k])[0];
+const nomeEstado = k => (ESTADOS[k] || [k])[0];
+function comPonto(texto, tipo) {
+  const s = document.createElement("span");
+  const p = document.createElement("i");
+  p.className = `ponto ${tipo || ""}`;
+  p.setAttribute("aria-hidden", "true");
+  s.append(p, texto);
+  return s;
+}
+const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 
 function renderResumo(r) {
   const extras = Object.keys(r.por_situacao).filter(k => !ORDEM_SITUACOES.includes(k));
   $("situacao").replaceChildren(...[...ORDEM_SITUACOES, ...extras].map(k => {
     const d = document.createElement("div");
     d.className = "linha-status";
-    d.append(elemento("span", k), elemento("b", String(r.por_situacao[k] || 0)));
+    d.append(comPonto(nomeSituacao(k), (SITUACOES[k] || [])[1]), elemento("b", String(r.por_situacao[k] || 0)));
     return d;
   }));
   const l = r.ultimo_lote;
   $("ultimoLote").textContent = l
-    ? `Último lote em ${quando(l.inicio)}: ${l.estado}${l.progresso ? ", " + l.progresso : ""}${l.erro ? ", " + l.erro : ""}`
+    ? `Último lote em ${quando(l.inicio)}: ${nomeEstado(l.estado)}${l.progresso ? ", " + l.progresso : ""}${l.erro ? ", " + l.erro : ""}`
     : "Nenhum lote nos últimos 7 dias.";
   const itens = r.problemas.length ? r.problemas : ["Nenhum problema no lote das últimas 20 horas."];
   $("problemas").replaceChildren(...itens.map(t => elemento("li", t)));
@@ -345,19 +370,20 @@ function renderResumo(r) {
 const ROTULOS_USUARIOS = ["Id", "Login", "Situação", "Histórico", "Meses", "Atualizado", "Última coleta", "Tentativas"];
 
 function ultimaColeta(c) {
-  return c ? `${c.tipo} ${quando(c.inicio)}: ${c.estado}${c.erro ? " (" + c.erro + ")" : ""}` : "";
+  return c ? `${c.tipo} ${quando(c.inicio)}: ${nomeEstado(c.estado)}${c.erro ? " (" + c.erro + ")" : ""}` : "";
 }
 
 function renderUsuarios(lista) {
-  $("nUsuarios").textContent = `${lista.length} cadastrados`;
+  $("nUsuarios").textContent = plural(lista.length, "cadastrado", "cadastrados");
   const tb = $("tabelaUsuarios").tBodies[0];
   tb.replaceChildren();
   for (const u of lista) {
     const tr = linha(tb, ROTULOS_USUARIOS, [
-      u.id, u.usuario_intranet, u.situacao, u.historico_completo ? "completo" : "incompleto",
+      u.id, u.usuario_intranet, nomeSituacao(u.situacao), u.historico_completo ? "completo" : "incompleto",
       u.meses, quando(u.atualizado_em), ultimaColeta(u.ultima_coleta), u.tentativas,
     ]);
     tr.className = "clicavel";
+    tr.cells[2].replaceChildren(comPonto(nomeSituacao(u.situacao), (SITUACOES[u.situacao] || [])[1]));
     tr.tabIndex = 0;
     tr.addEventListener("click", () => selecionar(u));
     tr.addEventListener("keydown", e => { if (e.key === "Enter") selecionar(u); });
@@ -375,7 +401,7 @@ function selecionar(u, limpar = true) {
     tr.classList.toggle("selecionada", tr.cells[0].textContent === String(u.id));
   }
   $("acoesUsuario").hidden = false;
-  $("acoesTitulo").textContent = `#${u.id} ${u.usuario_intranet} (${u.situacao})`;
+  $("acoesTitulo").textContent = `#${u.id} ${u.usuario_intranet} (${nomeSituacao(u.situacao)})`;
   const bloqueado = u.situacao === "bloqueado";
   const painel = $("acoesUsuario");
   painel.querySelector("[data-acao=bloquear]").hidden = bloqueado;
@@ -402,7 +428,10 @@ const ROTULOS_COLETAS = ["Início", "Tipo", "Usuário", "Estado", "Progresso", "
 function renderColetas(lista) {
   const tb = $("tabelaColetas").tBodies[0];
   tb.replaceChildren();
-  for (const c of lista) linha(tb, ROTULOS_COLETAS, [quando(c.inicio), c.tipo, c.usuario_id, c.estado, c.progresso, c.erro]);
+  for (const c of lista) {
+    const tr = linha(tb, ROTULOS_COLETAS, [quando(c.inicio), c.tipo, c.usuario_id, nomeEstado(c.estado), c.progresso, c.erro]);
+    tr.cells[3].replaceChildren(comPonto(nomeEstado(c.estado), (ESTADOS[c.estado] || [])[1]));
+  }
 }
 
 const ROTULOS_ACOES = ["Quando", "Ação", "Usuário", "Detalhe"];
