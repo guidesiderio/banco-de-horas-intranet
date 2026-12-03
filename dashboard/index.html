@@ -171,7 +171,7 @@ tr.fds td { color: #9a9383; }
 [hidden] { display: none !important; }
 .sem-sessao .conteudo > .secao, .sem-sessao .rodape, .sem-sessao .rodape-conta { display: none; }
 .conta { display: flex; align-items: center; gap: 12px; font-size: 13px; }
-.entrada { max-width: 520px; }
+.entrada { min-width: 0; }
 .form-entrada label { display: block; margin: 0 0 14px; font-size: 13px; font-weight: 700; }
 .form-entrada input {
   display: block; width: 100%; margin-top: 6px; padding: 10px; font: inherit; font-weight: 400;
@@ -200,6 +200,56 @@ tr.fds td { color: #9a9383; }
 .faixa-exemplo { position: sticky; top: 0; z-index: 10; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin: -8px 0 24px; padding: 10px 14px; background: var(--mostarda); border: var(--borda); box-shadow: var(--sombra); font-weight: 800; text-transform: uppercase; }
 .faixa-exemplo .botao { background: var(--papel); text-transform: none; }
 .faixa-exemplo .botao:hover { background: var(--mostarda-clara); }
+/* Abertura em duas colunas: texto à esquerda, o dia de exemplo à direita */
+.heroi { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(300px, 1fr); gap: 40px 48px; align-items: center; }
+.heroi .chamada { max-width: 18ch; }
+.heroi-texto > .nota { margin-top: 18px; max-width: 52ch; }
+.heroi-dia { position: relative; margin-right: 22px; }
+.heroi-dia .status { margin-bottom: 0; }
+.linha-status.destaque { background: var(--mostarda-clara); }
+.selo-dia {
+  position: absolute; right: -22px; bottom: -26px; display: grid; justify-items: center;
+  background: var(--mostarda); border: var(--borda); box-shadow: var(--sombra);
+  padding: 8px 14px 6px; transform: rotate(-5deg); text-transform: uppercase;
+}
+.selo-dia b { font-size: 30px; line-height: 1; letter-spacing: -.03em; }
+.selo-dia span { font-size: 10px; font-weight: 700; letter-spacing: .06em; }
+
+.passos { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+.passo strong { display: block; font-size: 15px; line-height: 1.35; margin-bottom: 8px; }
+.passo p { margin: 0; font-size: 13px; color: var(--tinta-2); }
+.formula { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 28px 0 0; font-size: 14px; font-weight: 700; }
+.formula span { border: 1.5px solid var(--tinta); padding: 4px 10px; background: var(--papel); }
+.formula .hachurado { background: repeating-linear-gradient(135deg, var(--grade) 0 2px, var(--papel) 2px 9px); }
+.formula .realce { background: var(--mostarda); }
+
+.entrada-grade { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; align-items: start; }
+.entrada-grade .termos { margin-top: 0; }
+.campo-senha { position: relative; display: block; }
+.campo-senha input { padding-right: 64px; }
+.mostrar-senha {
+  position: absolute; right: 6px; top: 50%; transform: translateY(-50%); margin-top: 3px;
+  background: none; border: 0; padding: 6px 8px; font-size: 12px; font-weight: 700; text-decoration: underline; cursor: pointer;
+}
+.coleta-barra { margin: 12px 0 0; font-weight: 700; white-space: pre; overflow: hidden; letter-spacing: -.02em; }
+
+/* Ferramentas do relatório, no topo do painel */
+.topo-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 20px; }
+.ferramentas { display: flex; flex-wrap: wrap; gap: 12px; }
+.ferramentas .botao { padding: 7px 12px; font-size: 13px; }
+.cabecalho-impressao { display: none; }
+
+/* Entrada da página: os blocos sobem em sequência, uma vez */
+@keyframes subir { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes carimbar { 0% { opacity: 0; transform: rotate(-14deg) scale(1.5); } 70% { opacity: 1; transform: rotate(-4deg) scale(.96); } 100% { opacity: 1; transform: rotate(-5deg) scale(1); } }
+@media (prefers-reduced-motion: no-preference) {
+  .animar .revelar { animation: subir .45s cubic-bezier(.2, .7, .3, 1) both; }
+  .animar .revelar:nth-of-type(2), .animar .heroi-dia { animation-delay: .08s; }
+  .animar .revelar:nth-of-type(3) { animation-delay: .16s; }
+  .animar .revelar:nth-of-type(4) { animation-delay: .24s; }
+  .animar .selo-dia { animation: carimbar .5s cubic-bezier(.3, .8, .4, 1) .9s both; }
+}
+
 .rodape-conta { text-align: right; margin-top: 24px; }
 .link-discreto { background: none; border: 0; padding: 0; font: inherit; font-size: 12px; color: var(--tinta-2); text-decoration: underline; cursor: pointer; }
 
@@ -210,6 +260,8 @@ tr.fds td { color: #9a9383; }
 @media (max-width: 900px) {
   .saldo, .sem-saida { grid-template-columns: minmax(0, 1fr); }
   .rodape { grid-template-columns: minmax(0, 1fr); }
+  .heroi, .entrada-grade, .passos { grid-template-columns: minmax(0, 1fr); }
+  .heroi-dia { max-width: 560px; }
 }
 @media (max-width: 640px) {
   .folha { padding: 30px 16px 36px; }
@@ -221,6 +273,8 @@ tr.fds td { color: #9a9383; }
   .painel { padding: 34px 12px 12px; }
   .grafico { height: 280px; }
   .aba span { display: none; }
+  .titulo-secao { font-size: 17px; gap: 10px; }
+  .selo-dia { right: -14px; }
 }
 @media (max-width: 360px) {
   .carimbo { letter-spacing: 0; }
@@ -247,6 +301,9 @@ tr.fds td { color: #9a9383; }
   .grafico { height: 240px; }
   .grafico canvas { width: 100% !important; height: 100% !important; }
   .rodape { margin-top: 28px; }
+  .revelar, .selo-dia { animation: none !important; }
+  .cabecalho-impressao:not(:empty) { display: flex; justify-content: space-between; gap: 16px; margin: -10px 0 26px; padding: 8px 0; border-top: var(--borda); border-bottom: var(--borda); font-size: 12px; }
+  .cabecalho-impressao b { text-transform: uppercase; letter-spacing: .03em; }
 }
 @media (prefers-reduced-motion: reduce) { .botao:active, .acao:active { transform: none; } }
 </style>
@@ -275,11 +332,20 @@ tr.fds td { color: #9a9383; }
         </div>
         <div><strong>Banco de horas real</strong><small>para estagiários do TJ-PI</small></div>
       </div>
-      <div class="conta so-tela" id="conta" hidden>
-        <span id="contaUsuario"></span>
-        <button id="sair" class="botao" type="button">Sair</button>
+      <div class="topo-acoes so-tela">
+        <div class="ferramentas" id="ferramentas" hidden>
+          <button id="imprimir" class="botao secundario" type="button" title="Abre a impressão do navegador; escolha &quot;Salvar como PDF&quot; para guardar o arquivo">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 6V1.5h8V6M4 12H1.5V6h13v6H12"/><path d="M4 9.5h8v5H4z"/></svg>Relatório PDF</button>
+          <button id="baixarCsv" class="botao secundario" type="button" title="Todos os dias coletados, em formato de planilha">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M8 1.5v9M4.5 7 8 10.5 11.5 7M2 14.5h12"/></svg>Planilha CSV</button>
+        </div>
+        <div class="conta" id="conta" hidden>
+          <span id="contaUsuario"></span>
+          <button id="sair" class="botao" type="button">Sair</button>
+        </div>
       </div>
     </header>
+    <div class="cabecalho-impressao" id="cabecalhoImpressao" aria-hidden="true"></div>
 
     <div id="aviso" class="painel aviso" role="alert">
       <span class="aba"><b>Erro</b><span>a coleta não terminou</span></span>
@@ -287,41 +353,76 @@ tr.fds td { color: #9a9383; }
     </div>
 
     <section id="telaEntrada" class="inicio" hidden aria-label="Início">
-      <section class="secao" id="abertura" aria-labelledby="tAbertura">
-        <p class="titulo-secao"><span class="selo">00</span>O que é</p>
-        <h1 class="chamada" id="tAbertura">A intranet conta no máximo 5h por dia. Este painel soma o resto.</h1>
-        <p class="chamada-texto">Para estagiários do TJ-PI. Você entra com o mesmo usuário e senha da intranet, o serviço lê seu Registro Frequência e recalcula o saldo do banco de horas sem o limite diário.</p>
-        <div class="chamada-botoes">
-          <button id="irEntrar" class="botao" type="button">Entrar</button>
-          <button id="verExemplo" class="botao secundario" type="button">Ver um painel de exemplo</button>
+      <section class="secao heroi" id="abertura" aria-labelledby="tAbertura">
+        <div class="heroi-texto revelar">
+          <p class="titulo-secao"><span class="selo">00</span>O que é</p>
+          <h1 class="chamada" id="tAbertura">A intranet conta no máximo 5h por dia. Este painel soma o resto.</h1>
+          <p class="chamada-texto">Para estagiários do TJ-PI. Você entra com o mesmo usuário e senha da intranet, o serviço lê seu Registro Frequência e recalcula o saldo do banco de horas sem o limite diário.</p>
+          <div class="chamada-botoes">
+            <button id="irEntrar" class="botao" type="button">Entrar</button>
+            <button id="verExemplo" class="botao secundario" type="button">Ver um painel de exemplo</button>
+          </div>
+          <p class="nota">O serviço só lê a tela de frequência. Ele não registra ponto nem altera nada na intranet.</p>
+        </div>
+        <div class="painel como heroi-dia revelar" aria-label="Exemplo: num dia de 6:30 trabalhadas, a intranet conta 5:00 e 1:30 fica de fora">
+          <span class="aba"><b>Exemplo</b><span>um dia de estágio</span></span>
+          <div class="status">
+            <div class="linha-status"><span class="nome">Batidas</span><span class="valor">08:00 14:30</span></div>
+            <div class="linha-status"><span class="nome">Tempo trabalhado</span><span class="valor">6:30</span><span class="barra" data-barra="13/13">[|||||||||||||]</span></div>
+            <div class="linha-status"><span class="nome"><i class="hach"></i>A intranet conta</span><span class="valor">5:00</span><span class="barra" data-barra="10/13">[||||||||||---]</span></div>
+            <div class="linha-status destaque"><span class="nome"><i class="amarelo"></i>Fica de fora</span><span class="valor">1:30</span><span class="barra" data-barra="3/13" data-direita>[----------|||]</span></div>
+          </div>
+          <div class="selo-dia" aria-hidden="true"><b>+1:30</b><span>de volta ao saldo</span></div>
         </div>
       </section>
 
       <section class="secao" id="comoFunciona" aria-labelledby="tComo">
         <h2 class="titulo-secao" id="tComo"><span class="selo">01</span>Como funciona</h2>
-        <div class="painel como">
-          <span class="aba"><b>Exemplo</b><span>um dia de estágio</span></span>
-          <div class="status">
-            <div class="linha-status"><span class="nome">Batidas</span><span class="valor">08:00 14:30</span></div>
-            <div class="linha-status"><span class="nome">Tempo trabalhado</span><span class="valor">6:30</span><span class="barra">[|||||||||||||]</span></div>
-            <div class="linha-status"><span class="nome"><i class="hach"></i>A intranet conta</span><span class="valor">5:00</span><span class="barra">[||||||||||---]</span></div>
-            <div class="linha-status"><span class="nome"><i class="amarelo"></i>Fica de fora</span><span class="valor">1:30</span><span class="barra">[----------|||]</span></div>
-          </div>
-          <p>Saldo real = saldo que a intranet mostra + as horas que ficaram de fora, dia a dia, mês a mês.</p>
-          <p class="nota">O serviço só lê a tela de frequência; não registra ponto nem altera nada na intranet.</p>
-        </div>
+        <ol class="passos">
+          <li class="painel passo">
+            <span class="aba"><b>Passo 1</b></span>
+            <strong>Você entra com a senha da intranet</strong>
+            <p>Na primeira vez, o serviço confere a senha no TJ-PI e lê todo o seu histórico de frequência. Leva alguns minutos.</p>
+          </li>
+          <li class="painel passo">
+            <span class="aba"><b>Passo 2</b></span>
+            <strong>O saldo é refeito pelas batidas</strong>
+            <p>Para cada dia, o tempo entre entrada e saída menos o que a intranet contou. Feriados, abonos e a meta do mês seguem a conta da intranet.</p>
+          </li>
+          <li class="painel passo">
+            <span class="aba"><b>Passo 3</b></span>
+            <strong>Toda madrugada, os dados se atualizam</strong>
+            <p>Às 3h, o serviço relê o mês atual e o anterior. Dia sem batida de saída aparece numa lista, para você pedir a correção a tempo.</p>
+          </li>
+        </ol>
+        <p class="formula"><span>saldo real</span> = <span class="hachurado">saldo da intranet</span> + <span class="realce">horas acima de 5h por dia</span></p>
       </section>
 
-      <section class="secao entrada" id="secaoEntrar" aria-labelledby="tEntrada">
+      <section class="secao" id="secaoEntrar" aria-labelledby="tEntrada">
         <h2 class="titulo-secao" id="tEntrada"><span class="selo">02</span>Entrar</h2>
+      <div class="entrada-grade">
+      <div class="entrada">
       <form id="formEntrada" class="painel form-entrada">
         <span class="aba"><b>Intranet</b><span>mesmo usuário e senha da intranet do TJ-PI</span></span>
-        <label>Usuário<input name="usuario" autocomplete="username" required></label>
-        <label>Senha<input name="senha" type="password" autocomplete="current-password" required></label>
+        <label>Usuário<input name="usuario" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+        <label>Senha
+          <span class="campo-senha">
+            <input name="senha" type="password" autocomplete="current-password" required>
+            <button type="button" class="mostrar-senha" id="mostrarSenha" aria-pressed="false" aria-label="Mostrar senha">ver</button>
+          </span>
+        </label>
         <button class="botao" type="submit"><span>Entrar</span><span class="ponto" aria-hidden="true"></span></button>
-        <p class="nota">Na primeira vez, o sistema confere sua senha na intranet e lê todo o seu histórico, o que leva alguns minutos. Depois disso, seus dados são atualizados toda madrugada.</p>
+        <p class="nota">A primeira leitura leva alguns minutos. Depois disso, seus dados são atualizados toda madrugada.</p>
         <p class="nota erro-entrada" id="erroEntrada" role="alert"></p>
       </form>
+      <div id="painelColeta" class="painel" hidden>
+        <span class="aba"><b>Coleta</b><span>lendo sua frequência na intranet</span></span>
+        <p class="coleta-estado" id="coletaEstado">Preparando o coletor</p>
+        <div class="coleta-barra" id="coletaBarra" aria-hidden="true">[------------------------]</div>
+        <p class="nota" id="coletaProgresso"></p>
+        <p class="nota">Pode deixar esta aba aberta. O painel aparece sozinho quando a leitura terminar.</p>
+      </div>
+      </div>
       <div class="painel termos" id="termos">
         <span class="aba"><b>Aviso</b><span>sua senha fica guardada</span></span>
         <dl>
@@ -338,16 +439,12 @@ tr.fds td { color: #9a9383; }
         </dl>
         <p class="nota">Ao entrar, você concorda com essas condições.</p>
       </div>
-      <div id="painelColeta" class="painel" hidden>
-        <span class="aba"><b>Coleta</b><span>lendo sua frequência na intranet</span></span>
-        <p class="coleta-estado" id="coletaEstado">Preparando o coletor</p>
-        <p class="nota" id="coletaProgresso"></p>
       </div>
       </section>
       <p class="rodape-inicial">Projeto independente, sem vínculo oficial com o TJ-PI.</p>
     </section>
 
-    <section class="secao" aria-labelledby="t1">
+    <section class="secao revelar" aria-labelledby="t1">
       <h2 class="titulo-secao" id="t1"><span class="selo">01</span>Saldo geral</h2>
       <div class="saldo">
         <div class="painel">
@@ -361,7 +458,7 @@ tr.fds td { color: #9a9383; }
       </div>
     </section>
 
-    <section class="secao" aria-labelledby="t2">
+    <section class="secao revelar" aria-labelledby="t2">
       <h2 class="titulo-secao" id="t2"><span class="selo">02</span>Mês a mês</h2>
       <div class="grade-meses">
         <div class="painel">
@@ -382,7 +479,7 @@ tr.fds td { color: #9a9383; }
       </div>
     </section>
 
-    <section class="secao" id="sem-saida" aria-labelledby="t3">
+    <section class="secao revelar" id="sem-saida" aria-labelledby="t3">
       <h2 class="titulo-secao" id="t3"><span class="selo">03</span>Dias sem batida de saída</h2>
       <div class="sem-saida">
         <div class="acoes" id="acoes"></div>
@@ -394,7 +491,7 @@ tr.fds td { color: #9a9383; }
       </div>
     </section>
 
-    <section class="secao" id="dia-a-dia" aria-labelledby="t4">
+    <section class="secao revelar" id="dia-a-dia" aria-labelledby="t4">
       <div class="cabeca-dias">
         <h2 class="titulo-secao" id="t4"><span class="selo">04</span><span id="tituloDias">Dia a dia</span></h2>
         <div class="seletor so-tela"><label for="seletorMes">Mês</label><select id="seletorMes"></select></div>
@@ -448,6 +545,38 @@ const emAndamento = m => m.ano === hoje.getFullYear() && m.mes === hoje.getMonth
 function barraTexto(frac, largura = 12) {
   const n = Math.round(Math.max(0, Math.min(1, frac)) * largura);
   return `[${"|".repeat(n)}${"-".repeat(largura - n)}] ${Math.round(frac * 100)}%`;
+}
+
+const semMovimento = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// O saldo geral sobe do zero até o valor em 0,7 s; sem animação, aparece direto
+let contagem = 0;
+function contar(el, alvo) {
+  const id = ++contagem;
+  if (semMovimento() || !alvo) { el.textContent = fmt(alvo, true); return; }
+  const t0 = performance.now(), dur = 700;
+  const passo = agora => {
+    if (id !== contagem) return;
+    const f = Math.min(1, (agora - t0) / dur);
+    el.textContent = fmt(alvo * (1 - Math.pow(1 - f, 3)), true);
+    if (f < 1) requestAnimationFrame(passo);
+  };
+  requestAnimationFrame(passo);
+}
+
+// Barras de texto do dia de exemplo enchem uma vez, quando a tela inicial aparece
+function encherBarras() {
+  if (semMovimento()) return;
+  document.querySelectorAll("[data-barra]").forEach((el, k) => {
+    const [n, total] = el.dataset.barra.split("/").map(Number);
+    const direita = el.hasAttribute("data-direita");
+    const desenhar = i => {
+      const cheias = "|".repeat(i), vazias = "-".repeat(total - i);
+      el.textContent = `[${direita ? vazias + cheias : cheias + vazias}]`;
+    };
+    desenhar(0);
+    for (let i = 1; i <= n; i++) setTimeout(() => desenhar(i), 250 + k * 180 + i * 45);
+  });
 }
 
 let DADOS = null, gMeses = null, gDias = null, lidoEm = null, exemplo = false;
@@ -522,7 +651,8 @@ function renderSaldo() {
   const periodo = `${rotuloMes(ms[0])} a ${rotuloMes(ms[ms.length - 1])}`;
   document.getElementById("saldoPeriodo").textContent = `Seu saldo somando ${ms.length} meses, de ${periodo}`;
   const n = document.getElementById("saldoNumero");
-  n.textContent = fmt(t.saldo_acumulado_real, true); n.className = `saldo-numero ${neg(t.saldo_acumulado_real)}`;
+  n.className = `saldo-numero ${neg(t.saldo_acumulado_real)}`;
+  contar(n, t.saldo_acumulado_real);
   document.getElementById("saldoFaixa").textContent = `a intranet mostra ${fmt(t.saldo_acumulado_sistema, true)}`;
   document.getElementById("saldoTexto").innerHTML =
     `A diferença são ${hm(t.excedente_total)} que você trabalhou além de 5h por dia, em ${t.dias_com_excedente} dias, e que a intranet descartou. ` +
@@ -555,9 +685,10 @@ function renderMeses() {
     title: c => rotuloMes(ms[c[0].dataIndex]),
     label: c => `${c.dataset.label}: ${fmt(c.raw * 3600, true)}`,
   };
+  // Com um mês só, melhor e pior são o mesmo: uma chamada basta
   op.plugins.chamadas = { itens: [
     { dataset: 1, indice: melhor, valor: 1, titulo: "MELHOR MÊS", sub: `(${fmt(ms[melhor].saldo_mes_real, true)})` },
-    { dataset: 1, indice: pior, valor: -1, titulo: "PIOR MÊS", sub: `(${fmt(ms[pior].saldo_mes_real, true)})` },
+    ...(pior !== melhor ? [{ dataset: 1, indice: pior, valor: -1, titulo: "PIOR MÊS", sub: `(${fmt(ms[pior].saldo_mes_real, true)})` }] : []),
   ] };
   gMeses?.destroy();
   gMeses = new Chart(document.getElementById("graficoMeses"), {
@@ -619,7 +750,7 @@ function renderSemSaida() {
         <span><strong>${dataDia(m, d.dia)} ${d.semana.toLowerCase()}</strong>
         <small>${d.batidas.length > 1 ? "batidas" : "entrada"} ${d.batidas.map(hhmm).join(" ") || "nenhuma"}, sem saída</small></span>
         <span class="ponto alerta" aria-hidden="true"></span></button>`).join("")
-    : `<p class="vazio">Nenhum dia ficou em aberto no período. Todas as saídas foram batidas.</p>`;
+    : `<p class="vazio">Nenhum dia ficou em aberto no período.</p>`;
   document.getElementById("notaUltimo").textContent = lista.length
     ? `São ${lista.length} dias no período. O mais recente é ${dataDia(lista[0].m, lista[0].d.dia)}.` : "";
 }
@@ -688,6 +819,7 @@ function render() {
     ? `Leitura: ${lidoEm.toLocaleDateString("pt-BR")} ${lidoEm.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`
     : "Leitura: --";
   if (!DADOS.meses.length) {
+    contagem++;  // interrompe uma contagem do conjunto anterior
     document.getElementById("saldoPeriodo").textContent = "Nenhum mês coletado ainda";
     document.getElementById("saldoNumero").textContent = "--:--:--";
     document.getElementById("saldoFaixa").textContent = "seus dados aparecem depois da primeira coleta";
@@ -733,10 +865,12 @@ function mostrarEntrada(msg) {
   document.getElementById("painelColeta").hidden = true;
   document.getElementById("conta").hidden = true;
   document.getElementById("rodapeConta").hidden = true;
+  document.getElementById("ferramentas").hidden = true;
   document.getElementById("erroEntrada").textContent = msg || "";
   aviso("");
   document.getElementById("carimboFolha").textContent = "Folha: --";
   document.getElementById("carimboLeitura").textContent = "Leitura: --";
+  encherBarras();
 }
 
 function mostrarPainel() {
@@ -749,6 +883,7 @@ function mostrarPainel() {
   document.getElementById("faixaAdmin").hidden = !verId || exemplo;
   document.getElementById("faixaAdminTexto").textContent = verId ? `Visão do administrador: ${DADOS.usuario}` : "";
   document.getElementById("contaUsuario").textContent = DADOS.usuario || "";
+  document.getElementById("ferramentas").hidden = !DADOS.meses.length;
   aviso(DADOS.situacao === "senha_desatualizada"
     ? "A intranet recusou sua senha na última coleta. Saia e entre de novo com a senha atual para voltar a receber atualizações."
     : "");
@@ -820,6 +955,9 @@ async function acompanhar(id) {
     if (j.estado === "erro") return mostrarEntrada(`A coleta falhou (${j.erro || "sem detalhe"}). Tente de novo em alguns minutos.`);
     document.getElementById("coletaEstado").textContent = ESTADOS[j.estado] || j.estado;
     document.getElementById("coletaProgresso").textContent = j.progresso || "";
+    // "mês 3 de 12" vira a barra de texto; antes do login, a barra fica vazia
+    const pr = /(\d+)\s+de\s+(\d+)/.exec(j.progresso || "");
+    document.getElementById("coletaBarra").textContent = barraTexto(pr ? (pr[1] - 1) / pr[2] : 0, 24);
     await espera(3000);
   }
 }
@@ -831,7 +969,7 @@ document.getElementById("formEntrada").addEventListener("submit", async e => {
   e.preventDefault();
   entrando = true;
   document.getElementById("verExemplo").hidden = true;
-  const f = e.currentTarget, b = f.querySelector("button");
+  const f = e.currentTarget, b = f.querySelector("button[type=submit]");
   b.disabled = true;
   const erro = document.getElementById("erroEntrada");
   erro.textContent = "";
@@ -901,6 +1039,50 @@ document.getElementById("excluirConta").addEventListener("click", async () => {
 });
 
 
+document.getElementById("mostrarSenha").addEventListener("click", e => {
+  const campo = document.getElementById("formEntrada").senha, ver = campo.type === "password";
+  campo.type = ver ? "text" : "password";
+  e.currentTarget.textContent = ver ? "ocultar" : "ver";
+  e.currentTarget.setAttribute("aria-pressed", ver);
+  e.currentTarget.setAttribute("aria-label", ver ? "Ocultar senha" : "Mostrar senha");
+});
+
+// Relatório: a impressão usa o layout de @media print; o cabeçalho diz de quem e de quando é
+const agoraTexto = () => new Date().toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+document.getElementById("imprimir").addEventListener("click", () => {
+  const ms = DADOS.meses, quem = exemplo ? "exemplo com dados fictícios" : (DADOS.usuario || "modo local");
+  const cab = document.getElementById("cabecalhoImpressao");
+  cab.replaceChildren();
+  const titulo = document.createElement("b");
+  titulo.textContent = `Relatório do banco de horas, ${rotuloMes(ms[0])} a ${rotuloMes(ms[ms.length - 1])}`;
+  const sub = document.createElement("span");
+  sub.textContent = `${quem}, gerado em ${agoraTexto()}`;
+  cab.append(titulo, sub);
+  print();
+});
+
+// Planilha com todos os dias coletados; ";" e BOM para o Excel em português abrir direto
+function csvDias() {
+  const campo = v => /[";\n]/.test(v) ? `"${String(v).replace(/"/g, '""')}"` : v;
+  const linhas = [["data", "dia_semana", "batidas", "intranet", "bruto", "acima_de_5h", "sem_saida", "observacao"]];
+  for (const m of DADOS.meses) for (const d of m.dias) {
+    linhas.push([
+      `${m.ano}-${p2(m.mes)}-${p2(d.dia)}`, d.semana.toLowerCase(), d.batidas.map(hhmm).join(" "),
+      d.em_aberto ? "em aberto" : fmt(d.trabalhado_sistema), fmt(d.bruto), fmt(d.excedente),
+      m.dias_sem_saida.includes(d.dia) ? "sim" : "", d.info || "",
+    ]);
+  }
+  return "﻿" + linhas.map(l => l.map(campo).join(";")).join("\r\n");
+}
+document.getElementById("baixarCsv").addEventListener("click", () => {
+  const ms = DADOS.meses, nome = `banco-de-horas-${ms[0].ano}-${p2(ms[0].mes)}-a-${ms[ms.length - 1].ano}-${p2(ms[ms.length - 1].mes)}.csv`;
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([csvDias()], { type: "text/csv;charset=utf-8" }));
+  a.download = nome;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+
 document.getElementById("seletorMes").addEventListener("change", e => renderDias(+e.target.value));
 document.getElementById("tabelaMeses").addEventListener("click", e => {
   const b = e.target.closest(".mes-btn"); if (b) irParaMes(+b.dataset.mes);
@@ -911,7 +1093,11 @@ document.getElementById("acoes").addEventListener("click", e => {
 // O Chart.js não acompanha a troca para o layout de impressão; redimensiona antes e depois
 const redimensionarGraficos = () => [gMeses, gDias].forEach(g => g && g.resize());
 addEventListener("beforeprint", redimensionarGraficos);
-addEventListener("afterprint", redimensionarGraficos);
+addEventListener("afterprint", () => {
+  redimensionarGraficos();
+  document.getElementById("cabecalhoImpressao").replaceChildren();
+});
+document.body.classList.add("animar");
 abrirPeloEndereco().catch(err => aviso("Não consegui ler os dados: " + err.message));
 </script>
 </body>

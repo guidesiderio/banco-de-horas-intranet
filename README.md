@@ -1,116 +1,127 @@
-# Banco de horas real (intranet TJ-PI)
+# Banco de horas real
 
-O sistema de frequência da intranet limita cada dia a 5h para estagiário: quem trabalha
-7h vê "05:00:00" na coluna Trabalhado, e as 2h restantes somem do saldo. Esta ferramenta
-entra na intranet, lê a tela "Registro Frequência" de cada mês, recalcula o tempo pelas
-batidas e mostra o saldo real num dashboard local.
+Serviço web que recalcula o banco de horas dos estagiários do TJ-PI sem o limite diário que a intranet aplica.
 
-## Como o saldo real é calculado
+Em produção em https://banco-de-horas-plum.vercel.app (há um painel de exemplo, com dados fictícios, em [`/#exemplo`](https://banco-de-horas-plum.vercel.app/#exemplo)).
+
+![Página inicial](docs/imagens/inicio.png)
+
+## O problema
+
+O registro de frequência da intranet do Tribunal de Justiça do Piauí conta no máximo 5h por dia para estagiário. Quem bate 08:00 e 14:30 trabalhou 6h30, mas a coluna "Trabalhado" mostra 05:00:00, e a 1h30 restante some do saldo. Somadas ao longo de meses, essas sobras mudam o resultado: no exemplo do painel, a intranet mostra −17:10:00 e o saldo com todas as horas é +10:13:00.
+
+O serviço entra na intranet com o usuário e a senha do estagiário, lê a tela "Registro Frequência" de cada mês, refaz a conta a partir das batidas e mostra o resultado num painel. Ele só lê; não registra ponto nem altera nada na intranet.
+
+## O painel
+
+![Painel com saldo geral e saldo mês a mês](docs/imagens/painel.png)
+
+O saldo geral abre o painel, ao lado do valor que a intranet mostra. Logo abaixo vêm o saldo de cada mês (gráfico e tabela), a lista de dias sem batida de saída e o registro dia a dia, com as batidas e o cálculo de cada dia. O painel também gera um relatório em PDF pela impressão do navegador e uma planilha CSV com todos os dias coletados, pronta para abrir no Excel.
+
+| Dia a dia | No celular |
+|---|---|
+| ![Horas por dia e registro de batidas](docs/imagens/dia-a-dia.png) | ![Painel no celular](docs/imagens/celular.png) |
+
+O visual imita uma folha técnica: papel quadriculado, moldura com carimbos, painéis com borda grossa e sombra dura. Valores da intranet aparecem hachurados e valores reais em mostarda; vermelho só para negativos. Tudo em JetBrains Mono, com a fonte e o Chart.js servidos pelo próprio projeto, sem CDN.
+
+## Como o saldo é calculado
 
 Para cada dia:
 
 ```
 bruto     = soma dos pares entrada/saída das batidas
-excedente = max(0, bruto - trabalhado do sistema)     (0 se o dia está "Em Aberto")
+excedente = max(0, bruto − trabalhado na intranet)     (0 se o dia está "Em Aberto")
 ```
 
-E então:
+E para o período:
 
 ```
-saldo real do mês     = Saldo do Mês (sistema) + excedentes do mês
-saldo real acumulado  = soma dos saldos reais de todos os meses coletados
+saldo real do mês    = saldo do mês na intranet + excedentes do mês
+saldo real acumulado = soma dos saldos reais de todos os meses
 ```
 
-O sistema zera o saldo todo mês (Saldo Inicial 00:00:00), por isso o acumulado é a soma
-dos saldos mensais, e não o "Saldo Acumulado" exibido na intranet.
+A intranet zera o saldo todo mês ("Saldo Inicial 00:00:00"), por isso o acumulado é a soma dos meses. Feriados, abonos, ausências e a meta mensal continuam como a intranet calcula; só o tempo cortado pelo limite volta para a conta.
 
-Feriados, abonos, ausências e a meta mensal continuam valendo exatamente como o sistema
-calcula; só o tempo cortado pelo limite diário volta para a conta. Exemplo: batidas
-07:30 e 14:40 dão 7h10 brutas, o sistema conta 05:00:00, o excedente é 02:10:00.
+A tela mostra as batidas como HH:MM e guarda os segundos num balão oculto. O parser usa a versão com segundos, e com ela o bruto bate exatamente com o "Trabalhado" da intranet nos dias abaixo de 5h (09:28:14 a 14:09:43 dá 04:41:29 nos dois).
 
-A tela mostra as batidas como HH:MM e guarda os segundos num balão oculto; a ferramenta
-usa os segundos (09:28:14 a 14:09:43 dá 04:41:29, igual ao sistema). Se os segundos
-faltarem e o bruto ficar abaixo do valor do sistema, vale o do sistema.
+## Arquitetura
 
-## Instalação e uso
-
-Requer Python 3.10 ou mais recente.
-
-**Windows:** dê dois cliques em `iniciar.bat` (ou rode `iniciar.bat` no terminal).
-**Linux/macOS:** `./iniciar.sh`.
-
-Na primeira vez o script cria o ambiente virtual, instala as dependências e o Chromium do
-Playwright, e cria o arquivo `.env`. Preencha nele:
-
-- `INTRANET_LOGIN_URL`: endereço da página de login da intranet.
-- `INTRANET_FREQUENCIA_URL`: endereço da tela "Registro Frequência" (copie da barra do
-  navegador). Se ficar vazio, a ferramenta procura um link com "Frequência" no menu.
-- `INICIO_ESTAGIO`: primeiro mês do estágio, no formato `AAAA-MM`.
-
-Depois grave usuário e senha no cofre do sistema operacional (Gerenciador de Credenciais
-do Windows, Keychain no macOS):
-
-```
-.venv\Scripts\python -m banco configurar      (Windows)
-.venv/bin/python -m banco configurar          (Linux/macOS)
+```mermaid
+flowchart LR
+  N[Navegador] -->|HTML, /api| F["Função Vercel (FastAPI)<br/>gru1, São Paulo"]
+  F <--> DB[("Neon Postgres")]
+  F -->|cria| S["Vercel Sandbox<br/>Python + Playwright + Chromium"]
+  C["Vercel Cron<br/>03:00 no Piauí"] --> F
+  S -->|login e leitura| I["Intranet TJ-PI"]
+  S -->|grava meses| DB
+  F -->|alerta de falha| E["Resend (e-mail)"]
 ```
 
-A partir daí, `iniciar.bat` (ou `./iniciar.sh`) coleta os meses e abre o dashboard em
-http://127.0.0.1:8765. Para atualizar, rode `python -m banco coletar` e recarregue a página.
+- Função web (`banco/web.py`): FastAPI numa função Python da Vercel. Serve o painel, cuida da sessão e calcula o saldo a cada requisição a partir dos meses guardados.
+- Coleta (`banco/coleta.py`, `banco/worker.py`): um Chromium real, porque a intranet monta a tela de frequência com AJAX. Roda numa Vercel Sandbox criada a partir de um snapshot que já tem Python, Playwright e Chromium; a cada disparo só o código do pacote `banco` é enviado.
+- Parser (`banco/parser.py`): BeautifulSoup sobre o HTML da página, usando só o texto visível nas colunas certas.
+- Banco (`banco/armazenamento_pg.py`): Postgres no Neon. O mesmo contrato tem uma implementação em memória (`tests/memoria.py`) e os mesmos testes rodam contra as duas.
 
-### Outros comandos
+### Decisões que vieram de testes na intranet real
 
-```
-python -m banco coletar          coleta meses novos + mês atual e anterior
-python -m banco coletar --tudo   recoleta todos os meses desde INICIO_ESTAGIO
-python -m banco painel           abre o dashboard só com os dados salvos
-python -m banco resumo           imprime a tabela de saldos no terminal
-python -m banco importar X.html  lê páginas salvas com Ctrl+S no navegador
-```
+- A intranet responde 403 a acessos de fora do Brasil. Testei de duas Sandboxes: `iad1` (EUA) recebeu 403 e `gru1` (São Paulo) recebeu a página de login. Por isso tudo roda em `gru1`, sem região de reserva.
+- Ao trocar o ano, a lista de meses chega por AJAX; o botão "Buscar" também não recarrega a página, faz um POST e escreve a resposta num `div`. A coleta espera essas respostas em vez de esperar um tempo fixo. Num mês vazio, isso derrubou a espera de 18,3 s para 5,8 s.
+- No dia 1, de madrugada, a intranet ainda não oferece o mês que começou, e o link de Frequência às vezes demora a aparecer no menu depois do login. A coleta lida com os dois casos; ambos apareceram primeiro como erro no lote noturno.
 
-## Onde ficam os dados
+### Lote noturno
 
-- Senha: no cofre do sistema operacional, nunca em arquivo do projeto. Como alternativa
-  existem `INTRANET_USUARIO`/`INTRANET_SENHA` no `.env` (texto puro, menos seguro).
-- Meses coletados: `dados/meses/AAAA-MM.json` e o HTML original em `dados/html/`.
-- `.env`, `dados/` e `debug/` estão no `.gitignore`.
+Um cron da Vercel dispara às 03:00 (horário do Piauí). A função tem 60 s e uma Sandbox no plano Hobby dura até 45 minutos, então o lote é dividido em partes de até 60 usuários, até 10 Sandboxes em paralelo. Cada parte coleta os usuários com `id % n == i`, uma divisão que não muda se alguém se cadastrar entre o disparo e a coleta. Quem falha por um erro passageiro da intranet entra numa segunda volta 60 s depois. Às 05:00 outro cron confere o lote das últimas 20 horas e manda e-mail se houver erro, coleta parada ou parte que não rodou.
 
-## Se a coleta falhar
+### Senhas e privacidade
 
-A ferramenta foi escrita sem acesso à intranet real, então os seletores de login e de
-período são genéricos (campo de senha, selects de ano/mês, botão "Buscar"). Quando algo
-não bate, e `DEBUG=1` está no `.env`, ela salva `debug/<etapa>.png` e `debug/<etapa>.html`
-com o estado da página.
+- A senha da intranet fica cifrada com Fernet (`banco/cifra.py`); a chave só existe nas variáveis de ambiente da Vercel. A tela de entrada diz isso com todas as letras, inclusive que quem administra o serviço consegue decifrá-la.
+- Na primeira entrada a senha fica "pendente" até a intranet aceitá-la. Se a intranet recusar, o cadastro é desfeito.
+- Cada login tem no máximo 3 tentativas de entrada por hora.
+- "Excluir minha conta" apaga usuário, senha, meses coletados e o registro de tentativas.
 
-- Rode com `MOSTRAR_NAVEGADOR=1` no `.env` para ver o navegador agindo.
-- Se o login tiver captcha ou exigir outro passo, salve a tela de frequência de cada mês
-  com Ctrl+S e use `python -m banco importar arquivo.html`.
-- O HTML em `debug/` (sem a senha) é o que permite ajustar o parser para a página real.
+### Painel do administrador
+
+`/admin` mostra usuários por situação, o último lote e os problemas encontrados, as coletas recentes e um registro de cada ação tomada. Dali dá para recoletar, bloquear ou excluir uma conta e disparar o lote ou o alerta à mão. A senha do administrador é um hash scrypt numa variável de ambiente; 5 senhas erradas por hora bloqueiam a entrada. O registro de ações guarda só o id do usuário, nunca o login.
+
+![Painel do administrador](docs/imagens/admin.png)
 
 ## Testes
 
 ```
-pip install -r requirements-dev.txt
 python -m pytest -q
 ```
 
-`tests/intranet_simulada.py` imita o login e a tela de frequência para testar a coleta
-de ponta a ponta com o Playwright.
+São mais de 200 testes. `tests/intranet_simulada.py` imita o login e a tela de frequência, inclusive os AJAX e o balão com segundos, e os testes de coleta rodam o Playwright de ponta a ponta contra ela. As telas são testadas no Chromium em largura de desktop e de celular. O contrato de armazenamento roda contra a memória sempre e contra o Postgres quando `TEST_DATABASE_URL` está definida.
 
-## Versão web
+## Rodar localmente
 
-Há também uma versão para vários estagiários, feita para a Vercel. Cada um entra com o
-usuário e a senha da intranet; na primeira entrada o sistema confere a senha e lê todo o
-histórico, e depois atualiza os dados toda madrugada (03:00 no Piauí).
+Requer Python 3.10 ou mais recente.
 
-- API FastAPI (`app.py` -> `banco/web.py`) nas funções da Vercel em `gru1` (São Paulo),
-  servindo também o `dashboard/`.
-- Dados em Postgres (Neon). A senha fica cifrada com Fernet; a chave (`CHAVE_CIFRA`) fica
-  só nas variáveis da Vercel.
-- A coleta roda numa Vercel Sandbox em `gru1`, criada a partir de um snapshot com Python,
-  Playwright e Chromium (`banco/sandbox.py`, `banco/worker.py`). A intranet responde 403 a
-  acessos de fora do Brasil, por isso tudo roda em São Paulo.
-- Para testar sem a intranet real: `python scripts/dev_web.py` e abra http://localhost:8000
-  (login `fulano` / `segredo`).
+```
+python -m venv .venv
+.venv/Scripts/python -m pip install -r requirements-dev.txt     (Linux/macOS: .venv/bin/python)
+.venv/Scripts/python -m playwright install chromium
+.venv/Scripts/python scripts/dev_web.py
+```
 
-Desenho completo em `docs/superpowers/specs/2026-10-03-saas-vercel-design.md`.
+Abra http://localhost:8000 e entre com `fulano` / `segredo`. O servidor de desenvolvimento usa um banco em memória e a intranet simulada, então não precisa de acesso ao TJ-PI. O painel do administrador fica em http://localhost:8000/admin, com a senha `admin`.
+
+### Modo local, para um usuário só
+
+O projeto começou como uma ferramenta de linha de comando, e ela continua funcionando. `iniciar.bat` (Windows) ou `./iniciar.sh` prepara o ambiente e cria o `.env`; preencha nele `INTRANET_LOGIN_URL` e `INICIO_ESTAGIO` (`AAAA-MM`) e grave a senha no cofre do sistema operacional:
+
+```
+python -m banco configurar       grava usuário e senha no cofre do sistema
+python -m banco                  coleta os meses pendentes e abre o painel em http://127.0.0.1:8765
+python -m banco coletar --tudo   recoleta todos os meses desde INICIO_ESTAGIO
+python -m banco resumo           tabela de saldos no terminal
+python -m banco importar X.html  lê páginas salvas com Ctrl+S, se o login automático falhar
+```
+
+Os meses ficam em `dados/meses/AAAA-MM.json`, com o HTML original em `dados/html/`. Com `DEBUG=1` no `.env`, uma coleta que falha salva a tela da etapa em `debug/`.
+
+## Stack
+
+Python 3.12, FastAPI, Playwright, BeautifulSoup, psycopg 3, cryptography. Front-end em um único arquivo HTML com CSS e JavaScript sem framework, mais Chart.js. Infraestrutura na Vercel (Functions, Sandbox, Cron) e no Neon, com e-mail pelo Resend.
+
+Projeto independente, sem vínculo oficial com o TJ-PI.

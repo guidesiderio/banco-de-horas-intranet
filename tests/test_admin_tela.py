@@ -248,6 +248,6 @@ def test_painel_normal_nao_mostra_a_faixa_do_admin(site, pagina):
     pagina.goto(base + "/")
     pagina.locator("#formEntrada input[name=usuario]").fill("ana")
     pagina.locator("#formEntrada input[name=senha]").fill("certa")
-    pagina.locator("#formEntrada button").click()
+    pagina.locator("#formEntrada button[type=submit]").click()
     expect(pagina.locator("#conta")).to_be_visible()
     expect(pagina.locator("#faixaAdmin")).to_be_hidden()

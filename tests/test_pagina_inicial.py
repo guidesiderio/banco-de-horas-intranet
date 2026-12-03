@@ -193,3 +193,43 @@ def test_historico_nao_tira_a_tela_da_coleta_durante_a_entrada(site, pagina):
     pagina.go_back()
     expect(pagina.locator("#painelColeta")).to_be_visible()
     expect(pagina.locator("#formEntrada")).to_be_hidden()
+
+
+def test_mostrar_senha_alterna_o_campo(site, pagina):
+    base, arm, disp = site
+    pagina.goto(base + "/")
+    senha = pagina.locator("#formEntrada input[name=senha]")
+    expect(senha).to_have_attribute("type", "password")
+    pagina.click("#mostrarSenha")
+    expect(senha).to_have_attribute("type", "text")
+    expect(pagina.locator("#mostrarSenha")).to_have_attribute("aria-pressed", "true")
+    pagina.click("#mostrarSenha")
+    expect(senha).to_have_attribute("type", "password")
+
+
+def test_relatorio_e_planilha_so_aparecem_no_painel(site, pagina):
+    base, arm, disp = site
+    pagina.goto(base + "/")
+    expect(pagina.locator("#abertura")).to_be_visible()
+    expect(pagina.locator("#ferramentas")).to_be_hidden()
+    pagina.click("#verExemplo")
+    expect(pagina.locator("#ferramentas")).to_be_visible()
+    with pagina.expect_download() as baixado:
+        pagina.click("#baixarCsv")
+    arquivo = baixado.value
+    assert arquivo.suggested_filename == "banco-de-horas-2026-03-a-2026-08.csv"
+    texto = open(arquivo.path(), encoding="utf-8-sig").read()
+    linhas = texto.splitlines()
+    assert linhas[0] == "data;dia_semana;batidas;intranet;bruto;acima_de_5h;sem_saida;observacao"
+    # Um dia sem saída do exemplo (22/07/26) sai marcado na planilha
+    assert any(l.startswith("2026-07-22;") and ";sim;" in l for l in linhas)
+
+
+def test_imprimir_monta_o_cabecalho_do_relatorio(site, pagina):
+    base, arm, disp = site
+    pagina.goto(base + "/#exemplo")
+    expect(pagina.locator("#faixaExemplo")).to_be_visible()
+    pagina.evaluate("window.print = () => {}")
+    pagina.click("#imprimir")
+    expect(pagina.locator("#cabecalhoImpressao")).to_contain_text("Relatório do banco de horas, mar/26 a ago/26")
+    expect(pagina.locator("#cabecalhoImpressao")).to_contain_text("exemplo com dados fictícios")
