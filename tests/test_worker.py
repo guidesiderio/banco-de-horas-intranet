@@ -14,7 +14,7 @@ def chave(monkeypatch):
 @pytest.fixture(autouse=True)
 def sem_espera(monkeypatch):
     from banco import worker
-    monkeypatch.setattr(worker, "ESPERA_REPESCAGEM_S", 0)
+    monkeypatch.setattr(worker, "ESPERAS_REPESCAGEM_S", (0, 0, 0))
 
 
 def coletor_falso(resultado=None, erro=None, erro_depois_do_login=False):
@@ -182,14 +182,58 @@ def test_lote_sem_falhas_nao_espera():
 def test_repescagem_que_falha_de_novo_guarda_o_ultimo_erro():
     arm = Memoria()
     ids = usuarios_ativos(arm, "ana")
-    erros = iter([TimeoutError("primeira"), TimeoutError("segunda")])
+    erros = iter([TimeoutError("primeira"), TimeoutError("segunda"), TimeoutError("terceira"),
+                  TimeoutError("quarta")])
 
     def coletor(*a, **k):
         raise next(erros)
 
     executar_lote(arm, config.carregar(), coletor=coletor, dormir=lambda s: None)
     (c,) = [c for c in arm.coletas.values() if c.usuario_id == ids["ana"] and c.tipo == "cron"]
-    assert c.estado == "erro" and "segunda" in c.erro
+    assert c.estado == "erro" and "quarta" in c.erro
+
+
+def test_repescagem_em_rodadas_com_espera_crescente(monkeypatch):
+    # Lote de 05/12/2026: ERR_SOCKET_NOT_CONNECTED durou mais que os 60 s da repescagem
+    from banco import worker
+    monkeypatch.setattr(worker, "ESPERAS_REPESCAGEM_S", (60, 300, 600))
+    arm = Memoria()
+    ids = usuarios_ativos(arm, "ana", "bia")
+    chamadas, esperas = [], []
+
+    def coletor(usuario, *a, **k):
+        chamadas.append(usuario)
+        # bia falha na primeira volta e nas duas primeiras rodadas; ana não falha
+        if usuario == "bia" and chamadas.count("bia") <= 3:
+            raise RuntimeError("Page.goto: net::ERR_SOCKET_NOT_CONNECTED")
+        return []
+
+    executar_lote(arm, config.carregar(), coletor=coletor, dormir=esperas.append)
+    assert esperas == [60, 300, 600]
+    assert chamadas == ["ana", "bia", "bia", "bia", "bia"]
+    estados = {c.usuario_id: c.estado for c in arm.coletas.values() if c.tipo == "cron"}
+    assert estados == {ids["ana"]: "concluida", ids["bia"]: "concluida"}
+
+
+def test_repescagem_nao_comeca_rodada_que_passaria_do_limite(monkeypatch):
+    from banco import worker
+    monkeypatch.setattr(worker, "ESPERAS_REPESCAGEM_S", (60, 300, 600))
+    arm = Memoria()
+    usuarios_ativos(arm, "ana")
+    esperas = []
+    agora = [0]
+
+    def dormir(s):
+        esperas.append(s)
+        agora[0] += s
+
+    def coletor(*a, **k):
+        # Cada tentativa leva 20 minutos: depois da primeira rodada não cabe outra espera
+        agora[0] += 20 * 60
+        raise TimeoutError("lenta")
+
+    executar_lote(arm, config.carregar(), coletor=coletor, dormir=dormir, relogio=lambda: agora[0])
+    assert esperas == [60]
 
 
 def test_repescagem_pula_conta_bloqueada_e_respeita_o_limite_de_tempo():
@@ -205,7 +249,7 @@ def test_repescagem_pula_conta_bloqueada_e_respeita_o_limite_de_tempo():
         raise TimeoutError("lenta")
 
     executar_lote(arm, config.carregar(), coletor=coletor, dormir=lambda s: None)
-    assert chamadas == ["ana", "bia", "bia"]
+    assert chamadas == ["ana", "bia"] + ["bia"] * len(worker.ESPERAS_REPESCAGEM_S)
     chamadas.clear()
     arm.definir_situacao(ids["ana"], "ativo")
     tempos = iter([0, worker.LIMITE_REPESCAGEM_S + 1])

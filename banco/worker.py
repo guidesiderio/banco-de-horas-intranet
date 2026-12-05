@@ -70,11 +70,12 @@ def executar_entrada(arm: Armazenamento, coleta_id: str, cfg: config.Config, col
         arm.atualizar_coleta(coleta_id, "concluida")
 
 
-# Falhas passageiras da intranet (menu ausente, ERR_SOCKET_NOT_CONNECTED) somem em seguida:
-# quem falhou é coletado de novo depois da primeira volta e desta espera
-ESPERA_REPESCAGEM_S = 60
+# Falhas passageiras da intranet (menu ausente, ERR_SOCKET_NOT_CONNECTED) costumam sumir
+# em minutos, mas em 19/11 e 05/12/2026 duraram mais que 60 s: quem falhou é coletado de
+# novo em até três rodadas, cada uma depois da sua espera
+ESPERAS_REPESCAGEM_S = (60, 5 * 60, 10 * 60)
 # A Sandbox do lote tem no máximo 45 minutos; a primeira volta de 60 usuários leva até 25.
-# Repescagem que começaria depois deste ponto fica para o lote seguinte
+# Rodada ou usuário que começaria depois deste ponto fica para o lote seguinte
 LIMITE_REPESCAGEM_S = 35 * 60
 
 
@@ -110,17 +111,21 @@ def executar_lote(arm: Armazenamento, cfg: config.Config, coletor=coletar_intran
         c = arm.criar_coleta(u.id, "cron")
         if not coletar(u, c.id, ultima=False):
             falhas.append((u, c.id))
-    if not falhas:
-        return
-    dormir(ESPERA_REPESCAGEM_S)
-    for u, coleta_id in falhas:
-        if relogio() - inicio > LIMITE_REPESCAGEM_S:
-            break
-        # Relê o usuário: pode ter sido bloqueado ou apagado durante a primeira volta
-        atual = arm.usuario(u.id)
-        if atual is None or atual.situacao != "ativo":
-            continue
-        coletar(atual, coleta_id, ultima=True)
+    for rodada, espera in enumerate(ESPERAS_REPESCAGEM_S):
+        if not falhas or relogio() - inicio + espera > LIMITE_REPESCAGEM_S:
+            return
+        ultima = rodada == len(ESPERAS_REPESCAGEM_S) - 1
+        dormir(espera)
+        pendentes, falhas = falhas, []
+        for u, coleta_id in pendentes:
+            if relogio() - inicio > LIMITE_REPESCAGEM_S:
+                return
+            # Relê o usuário: pode ter sido bloqueado ou apagado durante a rodada anterior
+            atual = arm.usuario(u.id)
+            if atual is None or atual.situacao != "ativo":
+                continue
+            if not coletar(atual, coleta_id, ultima=ultima):
+                falhas.append((atual, coleta_id))
 
 
 def executar_admin(arm: Armazenamento, coleta_id: str, modo: str, cfg: config.Config,
