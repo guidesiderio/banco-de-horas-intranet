@@ -72,7 +72,7 @@ flowchart LR
 
 ### Lote noturno
 
-Um cron da Vercel dispara às 03:00 (horário do Piauí). A função tem 60 s e uma Sandbox no plano Hobby dura até 45 minutos, então o lote é dividido em partes de até 60 usuários, até 10 Sandboxes em paralelo. Cada parte coleta os usuários com `id % n == i`, uma divisão que não muda se alguém se cadastrar entre o disparo e a coleta. Quem falha por um erro passageiro da intranet entra numa segunda volta 60 s depois. Às 05:00 outro cron confere o lote das últimas 20 horas e manda e-mail se houver erro, coleta parada ou parte que não rodou.
+Um cron da Vercel dispara às 03:00 (horário do Piauí). A função tem 60 s e uma Sandbox no plano Hobby dura até 45 minutos, então o lote é dividido em partes de até 60 usuários, até 10 Sandboxes em paralelo. Cada parte coleta os usuários com `id % n == i`, uma divisão que não muda se alguém se cadastrar entre o disparo e a coleta. Quem falha por um erro passageiro da intranet é tentado de novo depois de 1, 5 e 10 minutos. Às 05:00 outro cron confere o lote das últimas 20 horas e manda e-mail se houver erro, coleta parada ou parte que não rodou.
 
 ### Senhas e privacidade
 
