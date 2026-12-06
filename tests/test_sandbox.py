@@ -38,3 +38,52 @@ def test_worker_desliga_a_sandbox_ao_terminar():
     # A imagem não tem shutdown; encerrar o sandbox-init (PID 1) para a VM (teste de 2026-10-03)
     script = sandbox.comando_worker(["--todos"])[1]
     assert script.endswith("sudo kill -TERM 1") and "shutdown" not in script
+
+
+class SandboxFalsa:
+    def __init__(self, codigo: str):
+        self.codigo, self.parada, self.comandos = codigo, False, []
+
+    def run_process(self, comando, args, capture_output=False):
+        self.comandos.append((comando, args))
+        return type("Concluido", (), {"stdout": self.codigo})()
+
+    def stop(self):
+        self.parada = True
+
+
+def criador(*codigos):
+    criadas = []
+
+    def criar():
+        criadas.append(SandboxFalsa(codigos[len(criadas)]))
+        return criadas[-1]
+    return criar, criadas
+
+
+def test_sandbox_que_alcanca_a_intranet_e_usada_direto():
+    criar, criadas = criador("200")
+    sb = sandbox.criar_alcancando_intranet(criar, "https://intranet/Login")
+    assert sb is criadas[0] and not sb.parada
+    # A URL vai como argumento do sh, sem passar pelo interpretador
+    assert criadas[0].comandos == [("sh", ["-c", sandbox.TESTE_INTRANET, "teste", "https://intranet/Login"])]
+
+
+def test_sandbox_com_ip_bloqueado_e_trocada():
+    # Lotes de 05 e 06/12/2026: a Sandbox saía por um IP que o WAF da intranet derruba
+    criar, criadas = criador("000", "000", "302")
+    sb = sandbox.criar_alcancando_intranet(criar, "u")
+    assert sb is criadas[2]
+    assert [c.parada for c in criadas] == [True, True, False]
+
+
+def test_nenhuma_sandbox_alcanca_a_intranet():
+    criar, criadas = criador("000", "000")
+    with pytest.raises(sandbox.IntranetInacessivel):
+        sandbox.criar_alcancando_intranet(criar, "u", tentativas=2)
+    assert all(c.parada for c in criadas)
+
+
+def test_teste_sem_saida_nao_descarta_a_sandbox():
+    criar, criadas = criador("")
+    assert sandbox.criar_alcancando_intranet(criar, "u") is criadas[0]

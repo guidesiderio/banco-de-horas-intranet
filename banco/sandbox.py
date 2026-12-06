@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import os
 import sys
-from typing import Protocol
+from typing import Any, Callable, Protocol
 from urllib.parse import urlparse
 
 from . import config
@@ -22,6 +22,14 @@ OBRIGATORIAS = ["SNAPSHOT_ID", "DATABASE_URL", "CHAVE_CIFRA", "INTRANET_LOGIN_UR
 # Duração máxima de uma sessão no plano Hobby (docs/sandbox/pricing, conferido em 2026-10-03);
 # no Pro o teto é 24 horas, e SANDBOX_MINUTOS_MAX permite subir este valor
 MINUTOS_MAXIMOS = int(os.getenv("SANDBOX_MINUTOS_MAX", "45"))
+# A intranet fica atrás de um WAF que derruba toda conexão vinda de uma faixa
+# de IPs da Vercel. Em gru1, parte das Sandboxes sai por essa faixa e
+# parte por IPs da AWS, que passam (teste de 2026-12-06: 2 de 6 bloqueadas). O IP vale a vida
+# toda da Sandbox, e foi isso o ERR_SOCKET_NOT_CONNECTED dos lotes de 05 e 06/12: a repescagem
+# rodava na mesma Sandbox. A que não alcança a intranet é descartada e outra é criada
+TENTATIVAS_IP = 4
+# Sem resposta, o curl escreve 000; a Sandbox bloqueada cai na hora (broken pipe)
+TESTE_INTRANET = 'curl -s -o /dev/null --max-time 8 -w "%{http_code}" "$1"'
 
 # A imagem é Ubuntu 26.04: o pip instala o Playwright no site do usuário, que o root não
 # enxerga; por isso o sudo vai dentro do comando, com PYTHONPATH (teste real de 2026-10-03)
@@ -33,6 +41,10 @@ PREPARO = [
     f"{PYTHON} -m pip install -q -r /tmp/req/requirements-worker.txt",
     f"{PYTHON} -m playwright install chromium",
 ]
+
+
+class IntranetInacessivel(RuntimeError):
+    pass
 
 
 class Disparador(Protocol):
@@ -50,6 +62,32 @@ def politica_rede(database_url: str):
 
     dominios = DOMINIOS_INTRANET + [urlparse(database_url).hostname]
     return NetworkPolicy.custom({d: [] for d in dominios})
+
+
+def alcanca_intranet(sb, url: str) -> bool:
+    r = sb.run_process("sh", ["-c", TESTE_INTRANET, "teste", url], capture_output=True)
+    # Saída vazia (sem curl, por exemplo) não descarta a Sandbox: a coleta decide
+    return (r.stdout or "").strip() != "000"
+
+
+def criar_alcancando_intranet(criar: Callable[[], Any], url: str, tentativas: int = TENTATIVAS_IP):
+    for _ in range(tentativas):
+        sb = criar()
+        try:
+            if alcanca_intranet(sb, url):
+                return sb
+        except Exception:
+            _parar(sb)
+            raise
+        _parar(sb)
+    raise IntranetInacessivel(f"nenhuma de {tentativas} Sandboxes alcançou a intranet")
+
+
+def _parar(sb) -> None:
+    try:
+        sb.stop()
+    except Exception:  # noqa: BLE001
+        pass  # sem o stop, ela acaba no limite de tempo
 
 
 def comando_worker(args: list[str]) -> list[str]:
@@ -73,14 +111,14 @@ class DisparadorSandbox:
             raise RuntimeError("Variáveis ausentes: " + ", ".join(faltando))
         from vercel.sandbox.sync import SnapshotSource, create_sandbox
 
-        sb = create_sandbox(
+        sb = criar_alcancando_intranet(lambda: create_sandbox(
             source=SnapshotSource(snapshot_id=self.snapshot_id),
             region=REGIAO,
             persistent=False,
             execution_time_limit=minutos * 60,
             network_policy=politica_rede(self.env["DATABASE_URL"]),
             tags={"uso": "coleta"},
-        )
+        ), self.env["INTRANET_LOGIN_URL"])
         sb.run_process("mkdir", ["-p", f"{PASTA_APP}/banco"], check=True)
         for caminho, conteudo in arquivos_codigo().items():
             sb.fs.write_bytes(f"{PASTA_APP}/{caminho}", conteudo)
