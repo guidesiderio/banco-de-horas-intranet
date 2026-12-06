@@ -4,6 +4,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from banco import alerta, cifra, web
+from banco.sandbox import MINUTOS_MAXIMOS
+from banco.worker import LIMITE_REPESCAGEM_S
 from tests.memoria import DisparadorFalso, Memoria
 
 
@@ -230,7 +232,9 @@ def test_cron(ctx):
     ativo(arm, "ana")
     ativo(arm, "bia")
     assert cliente.get("/api/cron", headers=ok).json() == {"ok": True, "usuarios": 2, "partes": 1}
-    assert disp.chamadas == [(["--todos"], 16)]
+    # A Sandbox do lote recebe o teto, para caber a repescagem do worker
+    assert disp.chamadas == [(["--todos"], MINUTOS_MAXIMOS)]
+    assert MINUTOS_MAXIMOS * 60 > LIMITE_REPESCAGEM_S + 5 * 60
 
 
 def test_cron_apaga_tentativas_fora_da_janela(ctx):
