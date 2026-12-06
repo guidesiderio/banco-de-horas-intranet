@@ -241,7 +241,11 @@ def disparar_lote(arm: Armazenamento, disp: Disparador) -> dict:
         arm.atualizar_coleta(registro.id, "concluida", progresso="nenhum usuário ativo")
         return {"ok": True, "usuarios": 0, "partes": 0}
     partes = min(PARTES_MAXIMAS, math.ceil(ativos / USUARIOS_POR_PARTE))
-    minutos = min(10 + 3 * math.ceil(ativos / partes), MINUTOS_MAXIMOS)
+    # Sempre o teto: a repescagem do worker (1, 5 e 10 minutos) conta com até 35 minutos.
+    # Com 10 + 3 por usuário, a Sandbox de 1 usuário durava 13 minutos e morria antes da
+    # terceira rodada (alerta de 2026-12-06). O teto não custa mais: o worker desliga a
+    # Sandbox ao terminar
+    minutos = MINUTOS_MAXIMOS
     args = [["--todos"] if partes == 1 else ["--todos", "--parte", f"{i}/{partes}"] for i in range(partes)]
 
     def disparar(a: list[str]) -> str | None:

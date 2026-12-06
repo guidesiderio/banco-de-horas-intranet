@@ -4,6 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from banco import admin, cifra, web
+from banco.sandbox import MINUTOS_MAXIMOS
 from tests.memoria import DisparadorFalso, Memoria
 
 SENHA = "senha-do-admin"
@@ -287,7 +288,7 @@ def test_disparar_lote(adm):
     ativo(arm)
     r = cliente.post("/api/admin/lote")
     assert r.json() == {"ok": True, "usuarios": 1, "partes": 1}
-    assert disp.chamadas == [(["--todos"], 13)]
+    assert disp.chamadas == [(["--todos"], MINUTOS_MAXIMOS)]
     assert acoes_de(arm) == [("lote", None, "1 usuários em 1 partes")]
     disp.falhar = True
     r = cliente.post("/api/admin/lote")
