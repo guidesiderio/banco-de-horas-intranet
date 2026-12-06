@@ -78,6 +78,7 @@ Painel de controle: `/admin` (`dashboard/admin.html`) e rotas `/api/admin/*` em 
 - "Em Aberto" = faltou a batida de saída; a intranet conta zero horas no dia.
 - O saldo do sistema zera todo mês ("Saldo Inicial 00:00:00"); o "Saldo Acumulado" exibido é igual ao do mês.
 - Do Brasil, o login headless passa sem captcha, e o link de frequência do menu basta: a SaaS não precisa de `INTRANET_FREQUENCIA_URL` (teste em `gru1`, `docs/superpowers/notas/2026-10-03-teste-intranet-real.md`).
+- Desde 2026-12, a intranet recusa as conexões vindas de uma faixa de IPs da Vercel; em `gru1`, parte das Sandboxes sai por ela (o Chromium mostra `ERR_SOCKET_NOT_CONNECTED`). O disparo testa a intranet com curl e troca a Sandbox bloqueada (`criar_alcancando_intranet`).
 - A imagem da Sandbox é Ubuntu 26.04 com Python 3.14. O pip instala no site do usuário, então `sudo python3 -m playwright install-deps` não acha o pacote; use `sudo env PYTHONPATH=...` como em `banco/sandbox.py`.
 - A imagem da Sandbox não tem `shutdown`; o PID 1 é o `sandbox-init` da Vercel, e `sudo kill -TERM 1` para a VM em poucos segundos. É assim que o worker se desliga ao terminar.
 - O SDK da Sandbox aceita o `VERCEL_OIDC_TOKEN` que `vercel env pull` grava em `.env.local` (vale cerca de 12 horas); não precisa de token pessoal.
