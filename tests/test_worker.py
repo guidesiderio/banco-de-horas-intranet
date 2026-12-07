@@ -215,6 +215,20 @@ def test_repescagem_em_rodadas_com_espera_crescente(monkeypatch):
     assert estados == {ids["ana"]: "concluida", ids["bia"]: "concluida"}
 
 
+def test_repescagem_fecha_a_conexao_antes_de_cada_espera():
+    # Lote de 07/12/2026: o Neon derrubou a conexão durante os 10 min e o worker caiu ao acordar
+    arm = Memoria()
+    usuarios_ativos(arm, "ana")
+    fechadas_ao_dormir = []
+
+    def coletor(*a, **k):
+        raise RuntimeError("Page.goto: net::ERR_SOCKET_NOT_CONNECTED")
+
+    executar_lote(arm, config.carregar(), coletor=coletor,
+                  dormir=lambda s: fechadas_ao_dormir.append(arm.fechamentos))
+    assert fechadas_ao_dormir == [1, 2, 3]
+
+
 def test_repescagem_nao_comeca_rodada_que_passaria_do_limite(monkeypatch):
     from banco import worker
     monkeypatch.setattr(worker, "ESPERAS_REPESCAGEM_S", (60, 300, 600))

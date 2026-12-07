@@ -28,8 +28,10 @@ MINUTOS_MAXIMOS = int(os.getenv("SANDBOX_MINUTOS_MAX", "45"))
 # toda da Sandbox, e foi isso o ERR_SOCKET_NOT_CONNECTED dos lotes de 05 e 06/12: a repescagem
 # rodava na mesma Sandbox. A que não alcança a intranet é descartada e outra é criada
 TENTATIVAS_IP = 4
-# Sem resposta, o curl escreve 000; a Sandbox bloqueada cai na hora (broken pipe)
-TESTE_INTRANET = 'curl -s -o /dev/null --max-time 8 -w "%{http_code}" "$1"'
+# Só passa quem recebe a página de login (com o campo de senha). Conferir apenas se houve
+# resposta não basta: no lote de 07/12 o curl recebeu algo em 100 ms (o login real leva uns
+# 330) e o Chromium da mesma Sandbox levou ERR_SOCKET_NOT_CONNECTED nas três tentativas
+TESTE_INTRANET = 'curl -s --max-time 8 "$1" | grep -qi "type=.password" && echo ok'
 
 # A imagem é Ubuntu 26.04: o pip instala o Playwright no site do usuário, que o root não
 # enxerga; por isso o sudo vai dentro do comando, com PYTHONPATH (teste real de 2026-10-03)
@@ -66,8 +68,7 @@ def politica_rede(database_url: str):
 
 def alcanca_intranet(sb, url: str) -> bool:
     r = sb.run_process("sh", ["-c", TESTE_INTRANET, "teste", url], capture_output=True)
-    # Saída vazia (sem curl, por exemplo) não descarta a Sandbox: a coleta decide
-    return (r.stdout or "").strip() != "000"
+    return (r.stdout or "").strip() == "ok"
 
 
 def criar_alcancando_intranet(criar: Callable[[], Any], url: str, tentativas: int = TENTATIVAS_IP):
