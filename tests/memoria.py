@@ -21,6 +21,7 @@ class Memoria:
         self._meses: dict[tuple[int, str], tuple[dict, str, datetime]] = {}
         self._proximo = 1
         self.acoes_admin: list[Acao] = []
+        self.fechamentos = 0
 
     # meses
     def salvar_mes(self, usuario_id, pagina, html):
@@ -137,6 +138,9 @@ class Memoria:
 
     def acoes(self, limite=100):
         return [replace(a) for a in reversed(self.acoes_admin)][:limite]
+
+    def fechar(self):
+        self.fechamentos += 1
 
     # tentativas
     def registrar_tentativa(self, usuario_intranet):

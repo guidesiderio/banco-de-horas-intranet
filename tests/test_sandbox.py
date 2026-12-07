@@ -62,7 +62,7 @@ def criador(*codigos):
 
 
 def test_sandbox_que_alcanca_a_intranet_e_usada_direto():
-    criar, criadas = criador("200")
+    criar, criadas = criador("ok\n")
     sb = sandbox.criar_alcancando_intranet(criar, "https://intranet/Login")
     assert sb is criadas[0] and not sb.parada
     # A URL vai como argumento do sh, sem passar pelo interpretador
@@ -71,19 +71,38 @@ def test_sandbox_que_alcanca_a_intranet_e_usada_direto():
 
 def test_sandbox_com_ip_bloqueado_e_trocada():
     # Lotes de 05 e 06/12/2026: a Sandbox saía por um IP que o WAF da intranet derruba
-    criar, criadas = criador("000", "000", "302")
+    criar, criadas = criador("", "", "ok")
     sb = sandbox.criar_alcancando_intranet(criar, "u")
     assert sb is criadas[2]
     assert [c.parada for c in criadas] == [True, True, False]
 
 
 def test_nenhuma_sandbox_alcanca_a_intranet():
-    criar, criadas = criador("000", "000")
+    criar, criadas = criador("", "")
     with pytest.raises(sandbox.IntranetInacessivel):
         sandbox.criar_alcancando_intranet(criar, "u", tentativas=2)
     assert all(c.parada for c in criadas)
 
 
-def test_teste_sem_saida_nao_descarta_a_sandbox():
-    criar, criadas = criador("")
-    assert sandbox.criar_alcancando_intranet(criar, "u") is criadas[0]
+def test_resposta_sem_pagina_de_login_descarta_a_sandbox():
+    # Lote de 07/12/2026: o curl recebeu resposta, mas o Chromium não chegou à intranet
+    criar, criadas = criador("", "ok")
+    assert sandbox.criar_alcancando_intranet(criar, "u") is criadas[1]
+    assert criadas[0].parada
+
+
+@pytest.mark.parametrize("pagina, passa", [
+    ('<form><input type="password" name="senha"></form>', True),
+    ("<input TYPE='Password'>", True),
+    ("<html>Access denied</html>", False),
+    ("", False),
+])
+def test_teste_da_intranet_exige_o_campo_de_senha(pagina, passa):
+    # Roda o comando de verdade, com um curl falso que imprime a página
+    import os, shutil, subprocess
+    if not shutil.which("sh"):
+        pytest.skip("sem sh")
+    # O curl falso é uma função do próprio sh, que imprime a página recebida por variável
+    r = subprocess.run(["sh", "-c", 'curl() { printf "%s" "$PAGINA"; }; ' + sandbox.TESTE_INTRANET, "teste", "u"],
+                       capture_output=True, text=True, env={**os.environ, "PAGINA": pagina})
+    assert (r.stdout.strip() == "ok") is passa

@@ -115,6 +115,9 @@ def executar_lote(arm: Armazenamento, cfg: config.Config, coletor=coletar_intran
         if not falhas or relogio() - inicio + espera > LIMITE_REPESCAGEM_S:
             return
         ultima = rodada == len(ESPERAS_REPESCAGEM_S) - 1
+        # O Neon derruba a conexão parada, e o worker só descobria na consulta seguinte, que
+        # falhava e encerrava o lote: foi assim que a rodada de 10 min de 07/12 não aconteceu
+        arm.fechar()
         dormir(espera)
         pendentes, falhas = falhas, []
         for u, coleta_id in pendentes:
