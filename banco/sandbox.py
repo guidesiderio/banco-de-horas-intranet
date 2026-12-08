@@ -22,11 +22,10 @@ OBRIGATORIAS = ["SNAPSHOT_ID", "DATABASE_URL", "CHAVE_CIFRA", "INTRANET_LOGIN_UR
 # Duração máxima de uma sessão no plano Hobby (docs/sandbox/pricing, conferido em 2026-10-03);
 # no Pro o teto é 24 horas, e SANDBOX_MINUTOS_MAX permite subir este valor
 MINUTOS_MAXIMOS = int(os.getenv("SANDBOX_MINUTOS_MAX", "45"))
-# A intranet fica atrás de um WAF que derruba toda conexão vinda de uma faixa
-# de IPs da Vercel. Em gru1, parte das Sandboxes sai por essa faixa e
-# parte por IPs da AWS, que passam (teste de 2026-12-06: 2 de 6 bloqueadas). O IP vale a vida
-# toda da Sandbox, e foi isso o ERR_SOCKET_NOT_CONNECTED dos lotes de 05 e 06/12: a repescagem
-# rodava na mesma Sandbox. A que não alcança a intranet é descartada e outra é criada
+# A intranet recusa conexões de parte dos IPs de saída das Sandboxes em gru1 (teste de
+# 2026-12-06: 2 de 6 sem resposta). O IP vale a vida toda da Sandbox, e foi isso o
+# ERR_SOCKET_NOT_CONNECTED dos lotes de 05 e 06/12: a repescagem rodava na mesma Sandbox.
+# A que não alcança a intranet é descartada e outra é criada
 TENTATIVAS_IP = 4
 # Só passa quem recebe a página de login (com o campo de senha). Conferir apenas se houve
 # resposta não basta: no lote de 07/12 o curl recebeu algo em 100 ms (o login real leva uns

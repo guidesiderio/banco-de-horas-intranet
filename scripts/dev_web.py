@@ -26,7 +26,7 @@ def main() -> None:
     base = f"http://127.0.0.1:{srv.server_port}"
     os.environ.update(INTRANET_LOGIN_URL=base + "/", INTRANET_FREQUENCIA_URL=base + "/frequencia",
                       CHAVE_CIFRA=cifra.gerar_chave(), CHAVE_SESSAO="dev", CRON_SECRET="dev",
-                      ADMIN_SENHA_HASH=admin.gerar_hash("admin"))
+                      CADASTRO_ABERTO="1", ADMIN_SENHA_HASH=admin.gerar_hash("admin"))
     arm = Memoria()
 
     class DisparadorLocal:

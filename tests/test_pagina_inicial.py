@@ -26,6 +26,7 @@ def navegador():
 def site(monkeypatch):
     monkeypatch.setenv("CHAVE_CIFRA", cifra.gerar_chave())
     monkeypatch.setenv("CHAVE_SESSAO", "segredo-de-teste")
+    monkeypatch.setenv("CADASTRO_ABERTO", "1")
     monkeypatch.setenv("CRON_SECRET", "cron-teste")
     arm, disp = Memoria(), DisparadorFalso()
     web.app.dependency_overrides[web.armazenamento] = lambda: arm

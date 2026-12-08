@@ -1,6 +1,8 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "regions": ["gru1"],
+  "regions": [
+    "gru1"
+  ],
   "git": {
     "deploymentEnabled": {
       "**": false,
@@ -8,10 +10,9 @@
     }
   },
   "functions": {
-    "app.py": { "maxDuration": 60, "includeFiles": "{dashboard,banco}/**" }
-  },
-  "crons": [
-    { "path": "/api/cron", "schedule": "0 6 * * *" },
-    { "path": "/api/conferir-lote", "schedule": "0 8 * * *" }
-  ]
+    "app.py": {
+      "maxDuration": 60,
+      "includeFiles": "{dashboard,banco}/**"
+    }
+  }
 }
