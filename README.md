@@ -129,4 +129,8 @@ Os meses ficam em `dados/meses/AAAA-MM.json`, com o HTML original em `dados/html
 
 Python 3.12, FastAPI, Playwright, BeautifulSoup, psycopg 3, cryptography. Front-end em um único arquivo HTML com CSS e JavaScript sem framework, mais Chart.js. Infraestrutura na Vercel (Functions, Sandbox) e no Neon, com e-mail pelo Resend.
 
+## Licença
+
+MIT, veja [`LICENSE`](LICENSE). Os arquivos de terceiros em `dashboard/vendor/` mantêm as licenças próprias: Chart.js e jsPDF (MIT) e a fonte JetBrains Mono (SIL Open Font License, em `dashboard/vendor/fonts/OFL-jetbrains-mono.txt`).
+
 Projeto independente, sem vínculo oficial com o TJ-PI.
