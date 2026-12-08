@@ -8,3 +8,9 @@ __pycache__/
 .env.local
 .env.neon
 .env.vercel
+
+# Notas de operação locais (nunca publicar)
+docs/privado/
+.superpowers/
+.claude/settings.local.json
+.pytest_cache/

@@ -2,7 +2,7 @@
 
 Serviço web que recalcula o banco de horas dos estagiários do TJ-PI sem o limite diário que a intranet aplica.
 
-Em produção em https://banco-de-horas-plum.vercel.app (há um painel de exemplo, com dados fictícios, em [`/#exemplo`](https://banco-de-horas-plum.vercel.app/#exemplo)).
+No ar em https://banco-de-horas-plum.vercel.app, com o cadastro de novos usuários fechado. O painel de exemplo, com dados fictícios, fica aberto em [`/#exemplo`](https://banco-de-horas-plum.vercel.app/#exemplo).
 
 ![Da página inicial ao painel de exemplo e à retrospectiva em PDF](docs/imagens/demo.webp)
 
@@ -53,7 +53,7 @@ flowchart LR
   N[Navegador] -->|HTML, /api| F["Função Vercel (FastAPI)<br/>gru1, São Paulo"]
   F <--> DB[("Neon Postgres")]
   F -->|cria| S["Vercel Sandbox<br/>Python + Playwright + Chromium"]
-  C["Vercel Cron<br/>03:00 no Piauí"] --> F
+  A["Painel do administrador<br/>disparo manual"] --> F
   S -->|login e leitura| I["Intranet TJ-PI"]
   S -->|grava meses| DB
   F -->|alerta de falha| E["Resend (e-mail)"]
@@ -68,16 +68,19 @@ flowchart LR
 
 - A intranet responde 403 a acessos de fora do Brasil. Testei de duas Sandboxes: `iad1` (EUA) recebeu 403 e `gru1` (São Paulo) recebeu a página de login. Por isso tudo roda em `gru1`, sem região de reserva.
 - Ao trocar o ano, a lista de meses chega por AJAX; o botão "Buscar" também não recarrega a página, faz um POST e escreve a resposta num `div`. A coleta espera essas respostas em vez de esperar um tempo fixo. Num mês vazio, isso derrubou a espera de 18,3 s para 5,8 s.
-- No dia 1, de madrugada, a intranet ainda não oferece o mês que começou, e o link de Frequência às vezes demora a aparecer no menu depois do login. A coleta lida com os dois casos; ambos apareceram primeiro como erro no lote noturno.
+- No dia 1, de madrugada, a intranet ainda não oferece o mês que começou, e o link de Frequência às vezes demora a aparecer no menu depois do login. A coleta lida com os dois casos; ambos apareceram primeiro como erro no lote.
 
-### Lote noturno
+### Lote de coleta
 
-Um cron da Vercel dispara às 03:00 (horário do Piauí). A função tem 60 s e uma Sandbox no plano Hobby dura até 45 minutos, então o lote é dividido em partes de até 60 usuários, até 10 Sandboxes em paralelo. Cada parte coleta os usuários com `id % n == i`, uma divisão que não muda se alguém se cadastrar entre o disparo e a coleta. Quem falha por um erro passageiro da intranet é tentado de novo depois de 1, 5 e 10 minutos. Às 05:00 outro cron confere o lote das últimas 20 horas e manda e-mail se houver erro, coleta parada ou parte que não rodou.
+O lote recoleta todos os usuários ativos. Ele rodou toda madrugada por um cron da Vercel até dezembro de 2026; hoje é disparado à mão pelo painel do administrador ("Disparar lote", ou "Recoletar" numa conta só). Para agendá-lo de novo, basta acrescentar ao `vercel.json` os crons de `/api/cron` (o lote) e `/api/conferir-lote` (o alerta por e-mail).
+
+A função tem 60 s e uma Sandbox no plano Hobby dura até 45 minutos, então o lote é dividido em partes de até 60 usuários, até 10 Sandboxes em paralelo. Cada parte coleta os usuários com `id % n == i`, uma divisão que não muda se alguém se cadastrar entre o disparo e a coleta. Quem falha por um erro passageiro da intranet é tentado de novo depois de 1, 5 e 10 minutos. A conferência olha o lote das últimas 20 horas e manda e-mail se houver erro, coleta parada ou parte que não rodou.
 
 ### Senhas e privacidade
 
 - A senha da intranet fica cifrada com Fernet (`banco/cifra.py`); a chave só existe nas variáveis de ambiente da Vercel. A tela de entrada avisa que a senha fica guardada e como apagar a conta.
 - Na primeira entrada a senha fica "pendente" até a intranet aceitá-la. Se a intranet recusar, o cadastro é desfeito.
+- Contas novas só são criadas com `CADASTRO_ABERTO=1`. Com o cadastro fechado, um login desconhecido é recusado antes de qualquer coisa ser gravada; quem já tem conta continua entrando.
 - Cada login tem no máximo 3 tentativas de entrada por hora.
 - "Excluir minha conta" apaga usuário, senha, meses coletados e o registro de tentativas.
 
@@ -124,6 +127,6 @@ Os meses ficam em `dados/meses/AAAA-MM.json`, com o HTML original em `dados/html
 
 ## Stack
 
-Python 3.12, FastAPI, Playwright, BeautifulSoup, psycopg 3, cryptography. Front-end em um único arquivo HTML com CSS e JavaScript sem framework, mais Chart.js. Infraestrutura na Vercel (Functions, Sandbox, Cron) e no Neon, com e-mail pelo Resend.
+Python 3.12, FastAPI, Playwright, BeautifulSoup, psycopg 3, cryptography. Front-end em um único arquivo HTML com CSS e JavaScript sem framework, mais Chart.js. Infraestrutura na Vercel (Functions, Sandbox) e no Neon, com e-mail pelo Resend.
 
 Projeto independente, sem vínculo oficial com o TJ-PI.

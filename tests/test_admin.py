@@ -16,6 +16,7 @@ def adm(monkeypatch):
     """Cliente já logado como administrador."""
     monkeypatch.setenv("CHAVE_CIFRA", cifra.gerar_chave())
     monkeypatch.setenv("CHAVE_SESSAO", "segredo-de-teste")
+    monkeypatch.setenv("CADASTRO_ABERTO", "1")
     monkeypatch.setenv("CRON_SECRET", "cron-teste")
     monkeypatch.setenv("ADMIN_SENHA_HASH", HASH)
     arm, disp = Memoria(), DisparadorFalso()

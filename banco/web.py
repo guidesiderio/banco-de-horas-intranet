@@ -29,6 +29,7 @@ REENVIO_S = 15
 COLETA_ABANDONADA = timedelta(minutes=15)
 MINUTOS_ENTRADA = 15
 BLOQUEADA = "Conta bloqueada. Fale com o responsável pelo serviço."
+CADASTRO_FECHADO = "Cadastro fechado para novos usuários."
 # O lote coleta um usuário por vez, 17 a 25 s cada (produção, 2026-10-03). Com 60 usuários
 # por Sandbox, uma parte leva até 25 minutos, abaixo do teto de 45 do Hobby, que também
 # limita a 10 Sandboxes simultâneas
@@ -82,6 +83,12 @@ def _usuario_da_sessao(req: Request, arm: Armazenamento):
     return arm.usuario(usuario_id)
 
 
+def cadastro_aberto() -> bool:
+    """Contas novas só com CADASTRO_ABERTO=1. Fechado, o serviço não guarda senha de quem
+    ainda não tem conta; quem já tem continua entrando e trocando a senha."""
+    return os.getenv("CADASTRO_ABERTO", "") == "1"
+
+
 def _erro(status: int, mensagem: str, fechar: bool = False) -> JSONResponse:
     resp = JSONResponse({"erro": mensagem}, status_code=status)
     if fechar:
@@ -104,6 +111,9 @@ def entrar(dados: Entrada, arm: Armazenamento = Depends(armazenamento),
     # Antes de tudo: bloqueio não gasta tentativa nem abre Sandbox, com qualquer senha
     if u and u.situacao == "bloqueado":
         return _erro(403, BLOQUEADA)
+    # Antes de registrar a tentativa: com o cadastro fechado, nenhum login novo fica guardado
+    if u is None and not cadastro_aberto():
+        return _erro(403, CADASTRO_FECHADO)
     if u and u.situacao == "ativo" and cifra.senha_confere(senha, u.senha_cifrada):
         resp = JSONResponse({"ok": True})
         _abrir_sessao(resp, u.id)
@@ -229,7 +239,7 @@ def _cron_autorizado(req: Request) -> bool:
 
 
 def disparar_lote(arm: Armazenamento, disp: Disparador) -> dict:
-    """O lote noturno; usado pelo cron e pelo painel de controle."""
+    """O lote de todos os usuários; disparado pelo painel de controle ou por /api/cron."""
     # Fora da janela, a tentativa já não conta para o limite; guardá-la só reteria o login
     arm.apagar_tentativas_antes(_agora() - JANELA_TENTATIVAS)
     # Sem isso, quem fechou a aba na primeira entrada ficaria como "validando" até alguém

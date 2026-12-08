@@ -13,6 +13,7 @@ from tests.memoria import DisparadorFalso, Memoria
 def ctx(monkeypatch):
     monkeypatch.setenv("CHAVE_CIFRA", cifra.gerar_chave())
     monkeypatch.setenv("CHAVE_SESSAO", "segredo-de-teste")
+    monkeypatch.setenv("CADASTRO_ABERTO", "1")
     monkeypatch.setenv("CRON_SECRET", "cron-teste")
     arm, disp = Memoria(), DisparadorFalso()
     web.app.dependency_overrides[web.armazenamento] = lambda: arm
@@ -40,6 +41,25 @@ def test_cadastro_novo_dispara_coleta_sem_sessao(ctx):
     cid = r.json()["coleta_id"]
     assert disp.chamadas == [(["--coleta", cid], 15)]
     assert arm.buscar_usuario("nova").situacao == "validando"
+
+
+def test_cadastro_fechado_recusa_login_novo_sem_guardar_nada(ctx, monkeypatch):
+    cliente, arm, disp = ctx
+    monkeypatch.delenv("CADASTRO_ABERTO")
+    r = entrar(cliente, "nova", "x")
+    assert r.status_code == 403 and r.json() == {"erro": web.CADASTRO_FECHADO}
+    assert arm.buscar_usuario("nova") is None
+    assert arm.tentativas_desde("nova", datetime.now(timezone.utc) - timedelta(hours=1)) == 0
+    assert disp.chamadas == []
+
+
+def test_cadastro_fechado_ainda_deixa_quem_tem_conta_entrar_e_trocar_a_senha(ctx, monkeypatch):
+    cliente, arm, disp = ctx
+    monkeypatch.setenv("CADASTRO_ABERTO", "0")
+    ativo(arm)
+    assert entrar(cliente).status_code == 200
+    r = entrar(cliente, senha="nova-senha")
+    assert r.status_code == 202 and len(disp.chamadas) == 1
 
 
 def test_ativo_com_senha_certa_entra_sem_sandbox(ctx):
