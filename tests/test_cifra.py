@@ -29,6 +29,11 @@ def test_senha_confere(chave):
     assert not cifra.senha_confere("errada", token)
 
 
+def test_senha_de_outra_chave_nao_confere(chave):
+    token = cifra.cifrar("certa", chave=cifra.gerar_chave())
+    assert not cifra.senha_confere("certa", token)
+
+
 def test_chave_ausente_impede_inicio(monkeypatch):
     monkeypatch.delenv("CHAVE_CIFRA", raising=False)
     with pytest.raises(cifra.ChaveAusente):

@@ -75,6 +75,15 @@ def test_ativo_com_senha_certa_entra_sem_sandbox(ctx):
     assert disp.chamadas == []
 
 
+def test_senha_guardada_com_chave_antiga_revalida_em_vez_de_quebrar(ctx):
+    cliente, arm, disp = ctx
+    u = arm.criar_usuario("ana", cifra.cifrar("certa", chave=cifra.gerar_chave()))
+    arm.confirmar_senha(u.id, u.senha_cifrada)
+    r = entrar(cliente)
+    assert r.status_code == 202 and len(disp.chamadas) == 1
+    assert cifra.decifrar(arm.usuario(u.id).senha_pendente) == "certa"
+
+
 def test_ativo_com_senha_diferente_revalida_sem_trocar_a_guardada(ctx):
     cliente, arm, disp = ctx
     u = ativo(arm)
