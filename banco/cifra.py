@@ -4,7 +4,7 @@ from __future__ import annotations
 import hmac
 import os
 
-from cryptography.fernet import Fernet
+from cryptography.fernet import Fernet, InvalidToken
 
 
 class ChaveAusente(RuntimeError):
@@ -35,4 +35,10 @@ def decifrar(token: bytes, chave: str | None = None) -> str:
 
 
 def senha_confere(senha: str, token: bytes, chave: str | None = None) -> bool:
-    return hmac.compare_digest(decifrar(token, chave).encode("utf-8"), senha.encode("utf-8"))
+    # Senha cifrada com uma CHAVE_CIFRA anterior não confere: o login segue para a
+    # validação na intranet, que grava a senha de novo com a chave atual
+    try:
+        guardada = decifrar(token, chave)
+    except InvalidToken:
+        return False
+    return hmac.compare_digest(guardada.encode("utf-8"), senha.encode("utf-8"))
