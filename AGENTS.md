@@ -39,6 +39,8 @@ TEST_DATABASE_URL=... pytest tests/test_armazenamento.py   contrato também cont
 
 Neon: projeto `banco-de-horas` (`aws-sa-east-1`), branches `main` e `testes`. As strings de conexão (pooled) ficam em `.env.neon`, fora do git; carregue com `set -a; . ./.env.neon; set +a` antes de `criar-esquema` ou dos testes de contrato.
 
+Vercel: projeto `banco-de-horas-intranet` (desde 2026-12-08; o antigo, `banco-de-horas`, foi apagado), com os domínios `banco-de-horas-plum.vercel.app` e `banco-de-horas-intranet-two.vercel.app`. Variáveis de ambiente e snapshots da Sandbox pertencem ao projeto: se ele for recriado, os dois somem. Os segredos de produção ficam em `.env.vercel`, fora do git, com cópia no gerenciador de senhas; recupere a `CHAVE_CIFRA` de lá antes de gerar outra, porque uma chave nova invalida as senhas guardadas. Snapshot novo: `vercel link` no projeto, `vercel env pull` e `criar-snapshot` com o `.env.local` carregado.
+
 Git: a branch padrão do repositório (`guidesiderio/banco-de-horas-intranet`) é `main`, e push em `main` gera o deploy de produção na Vercel. Push em outra branch não gera deploy (`git.deploymentEnabled` no `vercel.json`); trabalhe numa branch e junte em `main` quando estiver pronto.
 
 Dependências: `requirements.txt` é o que a Vercel instala (sem Playwright); `requirements-worker.txt` acrescenta Playwright e keyring (Sandbox e uso local); `requirements-dev.txt` acrescenta pytest, httpx e uvicorn.
